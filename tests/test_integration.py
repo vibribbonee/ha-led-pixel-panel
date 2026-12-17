@@ -287,7 +287,7 @@ async def test_options_form_opens(hass, device, cover):
         "sources": {"follow": [COVER], "idle": "keep"},
         "art": {"art": ART[:1], "art_minutes": 5, "art_brightness": 30},
         "brightness": {"light_sensor": LUX, "darkest": 60, "brightest": 50, "bright_lux": 100},
-        "look": {"fit": "whole", "rotation": "180", "transition": "slide", "transition_seconds": 1, "animation": "still"},
+        "look": {"fit": "whole", "scaling": "pixel", "auto_contrast": True, "rotation": "180", "transition": "slide", "transition_seconds": 1, "animation": "still"},
     }
     wrong = await hass.config_entries.options.async_configure(form["flow_id"], given)
     assert wrong["errors"] == {"base": "darkest_above_brightest"}
@@ -455,15 +455,17 @@ async def test_brightness_follows_the_room_with_an_offset(hass, device, cover, a
     hass.states.async_set(LUX, "unavailable")
     await asyncio.sleep(0.05)
     assert device.brightness == 2
-    await hass.services.async_call("light", "turn_on", {"entity_id": "light.led_panel", "brightness_pct": 12}, blocking=True)
-    await until(lambda: device.brightness == 12)
-    assert hass.states.get("number.led_panel_brightness_offset").state == "10"
-    hass.states.async_set(LUX, "1000")
-    await until(lambda: device.brightness == 60)
-    await hass.services.async_call("number", "set_value", {"entity_id": "number.led_panel_brightness_offset", "value": -20}, blocking=True)
-    await until(lambda: device.brightness == 30)
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.led_panel", "brightness_pct": 4}, blocking=True)
+    await until(lambda: device.brightness == 4)
+    assert hass.states.get("number.led_panel_brightness_adjustment").state == "100"  # twice as bright
+    hass.states.async_set(LUX, "40")
+    await until(lambda: device.brightness == 40)  # twice the 20 it asks for
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.led_panel_brightness_adjustment", "value": -50}, blocking=True)
+    await until(lambda: device.brightness == 10)
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.led_panel", "brightness_pct": 100}, blocking=True)
+    await until(lambda: hass.states.get("number.led_panel_brightness_adjustment").state == "400")  # as far as it goes
 
 
 async def test_no_offset_without_a_sensor(hass, device, cover):
     await setup(hass)
-    assert hass.states.get("number.led_panel_brightness_offset") is None
+    assert hass.states.get("number.led_panel_brightness_adjustment") is None

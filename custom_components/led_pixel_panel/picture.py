@@ -5,10 +5,13 @@ from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
 
-from PIL import Image, ImageOps, ImageSequence
+from PIL import Image, ImageFilter, ImageOps, ImageSequence
 
 MAX_FRAMES = 60
 MAX_PIXELS = 40_000_000
+SCALINGS = ["sharp", "smooth", "pixel"]
+SHARPEN = 0.6  # kept low: on LEDs, halos show sooner than on a screen
+MAX_GAIN = 1.8
 
 
 @dataclass(frozen=True)
@@ -58,8 +61,10 @@ class Picture:
         return image if scale == 1 else image.resize((self.width * scale, self.height * scale), Image.Resampling.NEAREST)
 
 
-def prepare(data: bytes, width: int, height: int, *, crop: bool = True, rotation: int = 0) -> Picture:
-    """Raises ValueError when data is not a picture that can be read."""
+def prepare(
+    data: bytes, width: int, height: int, *, crop: bool = True, rotation: int = 0, scaling: str = "sharp", auto_contrast: bool = False,
+) -> Picture:
+    """Raises ValueError when data is not a picture that can be read. scaling is one of SCALINGS."""
     try:
         with Image.open(BytesIO(data)) as source:
             if source.width * source.height > MAX_PIXELS:
@@ -71,7 +76,7 @@ def prepare(data: bytes, width: int, height: int, *, crop: bool = True, rotation
             for index, frame in enumerate(ImageSequence.Iterator(source)):
                 held += max(20, frame.info.get("duration") or 100) / 1000 if count > 1 else 0
                 if index % step == 0:
-                    frames.append((_fit(frame, width, height, crop, rotation), 0.0))
+                    frames.append((_fit(frame, width, height, crop, rotation, scaling), 0.0))
                 if index % step == step - 1 or index == count - 1:
                     frames[-1] = (frames[-1][0], held)
                     held = 0.0
@@ -79,6 +84,8 @@ def prepare(data: bytes, width: int, height: int, *, crop: bool = True, rotation
         raise
     except Exception as err:  # Pillow raises many kinds for broken files
         raise ValueError("This file is not a picture that can be read") from err
+    if auto_contrast:
+        frames = _stretched(frames)
     merged: list[tuple[bytes, float]] = []
     for rgb, seconds in frames:
         if merged and merged[-1][0] == rgb:
@@ -88,14 +95,44 @@ def prepare(data: bytes, width: int, height: int, *, crop: bool = True, rotation
     return Picture(width, height, tuple(merged))
 
 
-def _fit(frame: Image.Image, width: int, height: int, crop: bool, rotation: int) -> bytes:
+def _fit(frame: Image.Image, width: int, height: int, crop: bool, rotation: int, scaling: str) -> bytes:
     image = ImageOps.exif_transpose(frame).convert("RGBA")
     image = Image.alpha_composite(Image.new("RGBA", image.size, (0, 0, 0, 255)), image).convert("RGB")
     target = (height, width) if rotation in (90, 270) else (width, height)
     # Small pictures are pixel art: keep their hard edges.
     small = image.width <= target[0] and image.height <= target[1]
-    method = Image.Resampling.NEAREST if small else Image.Resampling.LANCZOS
-    image = (ImageOps.fit if crop else ImageOps.pad)(image, target, method)
+    method = {"sharp": Image.Resampling.BOX, "smooth": Image.Resampling.LANCZOS}.get(scaling) if not small else None
+    image = (ImageOps.fit if crop else ImageOps.pad)(image, target, method or Image.Resampling.NEAREST)
+    if scaling == "sharp" and not small:
+        # Averaging pixels softens edges; this moves every pixel away from the average of its neighbours.
+        image = Image.blend(image.filter(ImageFilter.BoxBlur(1)), image, 1 + SHARPEN)
     if rotation:
         image = image.rotate(-rotation, expand=True)
     return image.tobytes()
+
+
+def _stretched(frames: list[tuple[bytes, float]]) -> list[tuple[bytes, float]]:
+    """Stretches brightness so the darkest parts are black and the brightest full, ignoring the outermost 1%.
+
+    Every colour and frame changes alike, which keeps hues and does not flicker. Limited, so a dark picture stays dark.
+    """
+    images = [Image.frombytes("RGB", (len(rgb) // 3, 1), rgb) for rgb, _ in frames]
+    count = [sum(column) for column in zip(*(i.convert("L").histogram() for i in images))]
+    edge = sum(count) // 100
+
+    def first(steps: range) -> int:
+        seen = 0
+        for level in steps:
+            seen += count[level]
+            if seen > edge:
+                return level
+        return steps[-1]
+
+    low, high = min(first(range(256)), 64), first(range(255, -1, -1))
+    gain = min(255 / max(high - low, 1), MAX_GAIN)
+    # With the gain limited, cutting off the dark end could leave nothing: then keep black where it was.
+    low = max(0, min(low, round(high - 255 / gain)))
+    if low == 0 and gain <= 1:
+        return frames
+    table = [max(0, min(255, round((v - low) * gain))) for v in range(256)] * 3
+    return [(image.point(table).tobytes(), seconds) for image, (_, seconds) in zip(images, frames)]

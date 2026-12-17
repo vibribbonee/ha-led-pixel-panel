@@ -16,7 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import (
-    CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_FIT, CONF_FOLLOW, CONF_IDLE, CONF_ROTATION,
+    CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_AUTO_CONTRAST, CONF_FIT, CONF_SCALING, CONF_FOLLOW, CONF_IDLE, CONF_ROTATION,
     IDLE_KEEP, MODE_ART, MODE_AUTO, MODE_FOLLOW,
 )
 from .panel import Panel
@@ -51,6 +51,7 @@ class Pictures:
         self._hass, self._panel = hass, panel
         self._follow: list[str] = options[CONF_FOLLOW]
         self._crop, self._rotation = options[CONF_FIT] == "crop", int(options[CONF_ROTATION])
+        self._scaling, self._auto_contrast = options[CONF_SCALING], options[CONF_AUTO_CONTRAST]
         self._idle = options[CONF_IDLE]
         self._art = [item["media_content_id"] for item in options[CONF_ART]]
         self._art_seconds = options[CONF_ART_MINUTES] * 60
@@ -177,7 +178,9 @@ class Pictures:
 
     async def async_prepare(self, data: bytes) -> Picture:
         return await self._hass.async_add_executor_job(
-            lambda: prepare(data, self._panel.width, self._panel.height, crop=self._crop, rotation=self._rotation)
+            lambda: prepare(data, self._panel.width, self._panel.height, 
+                crop=self._crop, rotation=self._rotation, scaling=self._scaling, auto_contrast=self._auto_contrast,
+            )
         )
 
     @callback

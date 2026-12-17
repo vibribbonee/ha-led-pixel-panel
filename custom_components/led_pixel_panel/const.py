@@ -6,6 +6,8 @@ CONF_HEIGHT = "height"
 
 CONF_FOLLOW = "follow"
 CONF_FIT = "fit"
+CONF_SCALING = "scaling"
+CONF_AUTO_CONTRAST = "auto_contrast"
 CONF_ROTATION = "rotation"
 CONF_IDLE = "idle"
 CONF_ANIMATION = "animation"
@@ -36,6 +38,8 @@ ANIMATION_STILL = "still"
 DEFAULTS = {
     CONF_FOLLOW: [],
     CONF_FIT: "crop",
+    CONF_SCALING: "sharp",
+    CONF_AUTO_CONTRAST: False,
     CONF_ROTATION: "0",
     CONF_IDLE: IDLE_DARK,
     CONF_ANIMATION: ANIMATION_UPLOAD,

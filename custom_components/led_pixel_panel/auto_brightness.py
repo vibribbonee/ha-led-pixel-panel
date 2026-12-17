@@ -13,10 +13,15 @@ from .panel import Panel
 
 # Sensors can report many times a second. The last value in this time counts.
 SETTLE = 3
+# The adjustment, in percent of what the sensor asks for: a tenth to five times as bright.
+LEAST, MOST = -90, 400
 
 
 class AutoBrightness:
-    """Choosing a brightness by hand moves the offset, so that it still follows the room."""
+    """Choosing a brightness by hand moves the adjustment, so that it still follows the room.
+
+    The adjustment is relative, as eyes see brightness: the same step looks alike in a dark and a bright room.
+    """
 
     def __init__(self, hass: HomeAssistant, panel: Panel, options: dict) -> None:
         self._hass, self._panel = hass, panel
@@ -66,7 +71,7 @@ class AutoBrightness:
 
     @callback
     def set_offset(self, offset: float) -> None:
-        self.offset = round(offset)
+        self.offset = max(LEAST, min(MOST, round(offset)))
         self._apply()
 
     @callback
@@ -75,12 +80,12 @@ class AutoBrightness:
         if self._measured is None:
             self._panel.set(brightness=percent)
         else:
-            self.set_offset(percent - self._measured)
+            self.set_offset((percent / self._measured - 1) * 100)
 
     @callback
     def _apply(self) -> None:
         if self._measured is not None:
-            level = max(1, min(100, round(self._measured + self.offset)))
+            level = max(1, min(100, round(self._measured * (1 + self.offset / 100))))
             if level != self._panel.brightness:
                 self._panel.set(brightness=level)
             else:

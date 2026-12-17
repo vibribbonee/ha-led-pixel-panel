@@ -56,19 +56,23 @@
               "bright_lux": "A bright room has"
             },
             "data_description": {
-              "light_sensor": "Optional. The brightness then follows the room. Moving the panel's brightness slider makes it lighter or darker from there on, and it keeps following."
+              "light_sensor": "Optional. The brightness then follows the room. Moving the panel's brightness slider, or its Brightness adjustment, makes it lighter or darker from there on, and it keeps following."
             }
           },
           "look": {
             "name": "Display",
             "data": {
               "fit": "Pictures that are not the panel's shape",
+              "scaling": "Scaling",
+              "auto_contrast": "Auto contrast",
               "rotation": "Rotation",
               "transition": "Change between pictures",
               "transition_seconds": "Length of the change",
               "animation": "Animated pictures"
             },
             "data_description": {
+              "scaling": "How a big picture is made as small as the panel. Small pixel art always keeps its hard edges.",
+              "auto_contrast": "Makes dull or faded pictures use the panel's whole range, so they do not look muddy when it is dim.",
               "transition": "The panel shows about eight pictures a second, so a change has visible steps. An uploaded animation ends without one.",
               "animation": "Uploading is smooth, but replaces the picture stored on the panel. Live leaves the stored picture alone and plays fewer frames."
             }
@@ -81,6 +85,13 @@
     }
   },
   "selector": {
+    "scaling": {
+      "options": {
+        "sharp": "Sharp: clear edges and lettering",
+        "smooth": "Smooth: softer, like a photo",
+        "pixel": "Pixel: hard pixels, for pixel art"
+      }
+    },
     "fit": {
       "options": {
         "crop": "Fill the panel, cut the edges off",
@@ -147,7 +158,7 @@
     },
     "number": {
       "brightness_offset": {
-        "name": "Brightness offset"
+        "name": "Brightness adjustment"
       }
     }
   },

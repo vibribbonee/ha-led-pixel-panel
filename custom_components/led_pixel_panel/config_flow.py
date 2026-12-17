@@ -10,15 +10,16 @@ from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.selector import EntitySelector, MediaSelector, NumberSelector, SelectSelector
+from homeassistant.helpers.selector import BooleanSelector, EntitySelector, MediaSelector, NumberSelector, SelectSelector
 import voluptuous as vol
 
 from .const import (
-    ANIMATION_LIVE, ANIMATION_STILL, ANIMATION_UPLOAD, CONF_ANIMATION, CONF_FIT, CONF_FOLLOW, CONF_HEIGHT, CONF_IDLE,
+    ANIMATION_LIVE, ANIMATION_STILL, ANIMATION_UPLOAD, CONF_ANIMATION, CONF_AUTO_CONTRAST, CONF_FIT, CONF_SCALING, CONF_FOLLOW, CONF_HEIGHT, CONF_IDLE,
     CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_BRIGHT_LUX, CONF_BRIGHTEST, CONF_DARKEST, CONF_LIGHT_SENSOR,
     CONF_ROTATION, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
 )
 from .panel import Link, PanelError
+from .picture import SCALINGS
 from .transition import TRANSITIONS
 
 
@@ -49,6 +50,8 @@ GROUPS = {
     },
     "look": {
         CONF_FIT: _choice(CONF_FIT, ["crop", "whole"]),
+        CONF_SCALING: _choice(CONF_SCALING, SCALINGS),
+        CONF_AUTO_CONTRAST: BooleanSelector(),
         CONF_ROTATION: _choice(CONF_ROTATION, ["0", "90", "180", "270"]),
         CONF_TRANSITION: _choice(CONF_TRANSITION, TRANSITIONS),
         CONF_TRANSITION_SECONDS: _number(0.3, 5, "s", 0.1),

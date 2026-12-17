@@ -1,4 +1,4 @@
-"""Lighter or darker than the light sensor asks for."""
+"""Lighter or darker than the light sensor asks for, in percent of it."""
 from __future__ import annotations
 
 from homeassistant.components.number import NumberMode, RestoreNumber
@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import PanelEntry
+from .auto_brightness import LEAST, MOST
 from .entity import PanelEntity
 
 
@@ -18,9 +19,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry, async_add_en
 class Offset(PanelEntity, RestoreNumber):
     _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = NumberMode.SLIDER
-    _attr_native_min_value = -100
-    _attr_native_max_value = 100
-    _attr_native_step = 1
+    _attr_native_min_value = LEAST
+    _attr_native_max_value = MOST
+    _attr_native_step = 5
     _attr_native_unit_of_measurement = PERCENTAGE
 
     def __init__(self, entry: PanelEntry, key: str) -> None:

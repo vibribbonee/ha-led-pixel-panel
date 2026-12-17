@@ -57,3 +57,20 @@ def test_keeps_the_length_of_a_long_gif():
 def test_refuses_what_is_not_a_picture():
     with pytest.raises(ValueError):
         prepare(b"hello", 32, 32)
+
+
+def test_scaling_and_auto_contrast():
+    stripes = Image.new("RGB", (320, 320))
+    for x in range(0, 320, 40):
+        stripes.paste("white", (x, 0, x + 20, 320))
+    pixel = prepare(_file(stripes), 32, 32, scaling="pixel").frames[0][0]
+    assert set(pixel) <= {0, 255}
+    sharp, smooth = (prepare(_file(stripes), 32, 32, scaling=s).frames[0][0] for s in ("sharp", "smooth"))
+    assert sharp != smooth and max(sharp) == 255 and min(sharp) == 0
+    dull = Image.new("RGB", (64, 64), (60, 60, 60))
+    dull.paste((140, 100, 120), (0, 0, 32, 64))
+    flat = prepare(_file(dull), 32, 32, scaling="pixel").frames[0][0]
+    bright = prepare(_file(dull), 32, 32, scaling="pixel", auto_contrast=True).frames[0][0]
+    assert max(bright) - min(bright) > max(flat) - min(flat) and max(bright) > 240
+    small = Image.new("RGB", (16, 16), (60, 60, 60))
+    assert prepare(_file(small), 32, 32, auto_contrast=True).frames[0][0][:3] != b"\0\0\0"  # a flat picture is left alone
