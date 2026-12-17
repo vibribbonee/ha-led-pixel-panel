@@ -13,7 +13,7 @@ from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
-from . import protocol
+from . import protocol, transition
 from .const import ANIMATION_LIVE, ANIMATION_STILL, ANIMATION_UPLOAD, IDLE_DARK, IDLE_PROGRAM
 from .picture import Picture
 
@@ -24,6 +24,7 @@ ANSWER_TIMEOUT = 8
 LINGER = 30
 RETRY = (2, 5, 15, 30, 60)
 MAX_WRITE = 509
+STEP = 0.05  # at least this many seconds between the pictures of a transition
 
 
 class PanelError(Exception):
@@ -45,6 +46,7 @@ class Link:
             raise PanelError("This device is not an iPixel Color panel")
         self._out = out
         self.drawing = False
+        self.shown: bytes | None = None  # the live picture that is on the panel
         self._confirmed = "write-without-response" not in out.properties
 
     @classmethod
@@ -90,6 +92,7 @@ class Link:
             await self.write(protocol.drawing(True))
             self.drawing = True
         await self._send(protocol.live(rgb))
+        self.shown = rgb
 
     async def store(self, gif: bytes) -> None:
         await self.stop_drawing()
@@ -98,15 +101,19 @@ class Link:
     async def stop_drawing(self) -> None:
         if self.drawing:
             await self.write(protocol.drawing(False))
-            self.drawing = False
+            self._not_drawing()
 
     async def show_own_program(self) -> None:
         await self.write(protocol.own_program())
-        self.drawing = False
+        self._not_drawing()
 
     async def power(self, on: bool) -> None:
         await self.write(protocol.power(on))
-        self.drawing = False  # it may start its own program when it lights up
+        self._not_drawing()  # it may start its own program when it lights up
+
+    def _not_drawing(self) -> None:
+        self.drawing = False
+        self.shown = None
 
     async def _send(self, blocks: list[bytes]) -> None:
         for block in blocks:
@@ -129,10 +136,12 @@ class Panel:
     """Others say what should be shown; a single task makes it so, again after a lost connection."""
 
     def __init__(self, hass: HomeAssistant, address: str, name: str, width: int, height: int,
-                 animation: str = ANIMATION_UPLOAD, idle: str = IDLE_DARK) -> None:
+                 animation: str = ANIMATION_UPLOAD, idle: str = IDLE_DARK,
+                 change: str = transition.NONE, change_seconds: float = 0) -> None:
         self._hass, self.address, self.name = hass, address, name
         self.width, self.height = width, height
         self._animation, self._idle = animation, idle
+        self._change, self._change_seconds = change, change_seconds
         self.on = True
         self.brightness: int | None = None  # percent, None until someone chooses one
         self.dimmed: int | None = None  # percent, for pictures that have their own brightness
@@ -271,6 +280,8 @@ class Panel:
         for what, value in self._todo().items():
             if what == "power":
                 live = link.drawing
+                if not value and live:
+                    await self._change_to(link, bytes(self.width * self.height * 3))
                 await link.power(bool(value))
                 shown = self._applied.get("content")
                 if value and live and isinstance(shown, Picture):
@@ -297,9 +308,24 @@ class Panel:
 
     async def _show(self, link: Link, picture: Picture) -> None:
         if self._uploads(picture):
-            await link.store(await self._hass.async_add_executor_job(picture.gif))
+            gif = await self._hass.async_add_executor_job(picture.gif)
+            if link.drawing:
+                await self._change_to(link, picture.frames[0][0])
+            await link.store(gif)
         else:
-            await link.show_live(picture.frames[0][0])
+            await self._change_to(link, picture.frames[0][0])
+
+    async def _change_to(self, link: Link, rgb: bytes) -> None:
+        """By the clock: a slow connection gives fewer steps, not a longer change."""
+        before, began = link.shown, monotonic()
+        if before is not None and before != rgb and self._change != transition.NONE:
+            while (done := (monotonic() - began + STEP) / max(STEP, self._change_seconds)) < 1:
+                if self._wake.is_set():
+                    break  # something newer is waiting
+                started = monotonic()
+                await link.show_live(transition.between(self._change, before, rgb, self.width, self.height, done))
+                await asyncio.sleep(max(0, STEP - (monotonic() - started)))
+        await link.show_live(rgb)
 
     async def _play(self, picture: Picture) -> None:
         """By the clock, so a slow connection leaves frames out instead of slowing down."""

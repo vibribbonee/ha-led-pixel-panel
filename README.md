@@ -9,6 +9,7 @@ Home Assistant integration for Bluetooth LED panels that normally use the iPixel
 - **Follows pictures:** any media player or `image` entity, so album covers appear by themselves. Choose several, and the first that has a picture is shown.
 - **Shows art:** pictures and GIFs that you choose or upload, one after the other. All day, or only while a schedule is on, and at its own brightness if you like.
 - **Shows one picture** on request, for a while or until the next cover.
+- Fades, slides or dissolves from one picture to the next.
 - When there is nothing to show, the LEDs turn off. Or it keeps the last picture, or goes back to what is stored on the panel.
 
 Every panel is a device of its own with its own pictures, art and settings. It needs no other integration.

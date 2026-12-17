@@ -7,7 +7,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_ANIMATION, CONF_HEIGHT, CONF_IDLE, CONF_WIDTH, DEFAULTS
+from .const import (
+    CONF_ANIMATION, CONF_HEIGHT, CONF_IDLE, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS,
+)
 from .panel import Panel
 from .sources import Pictures
 
@@ -27,6 +29,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
     o = DEFAULTS | entry.options
     panel = Panel(
         hass, entry.data[CONF_ADDRESS], entry.title, entry.data[CONF_WIDTH], entry.data[CONF_HEIGHT], o[CONF_ANIMATION], o[CONF_IDLE],
+        o[CONF_TRANSITION], o[CONF_TRANSITION_SECONDS],
     )
     pictures = Pictures(hass, panel, o)
     entry.runtime_data = Data(panel, pictures)

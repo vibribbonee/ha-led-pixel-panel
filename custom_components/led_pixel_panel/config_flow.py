@@ -14,9 +14,10 @@ import voluptuous as vol
 
 from .const import (
     ANIMATION_LIVE, ANIMATION_STILL, ANIMATION_UPLOAD, CONF_ANIMATION, CONF_FIT, CONF_FOLLOW, CONF_HEIGHT, CONF_IDLE,
-    CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_ROTATION, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
+    CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_ROTATION, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
 )
 from .panel import Link, PanelError
+from .transition import TRANSITIONS
 
 
 def _choice(key: str, options: list[str]) -> SelectSelector:
@@ -31,6 +32,8 @@ OPTIONS = {
     CONF_ART_BRIGHTNESS: NumberSelector({"min": 1, "max": 100, "unit_of_measurement": "%"}),
     CONF_FIT: _choice(CONF_FIT, ["crop", "whole"]),
     CONF_ROTATION: _choice(CONF_ROTATION, ["0", "90", "180", "270"]),
+    CONF_TRANSITION: _choice(CONF_TRANSITION, TRANSITIONS),
+    CONF_TRANSITION_SECONDS: NumberSelector({"min": 0.3, "max": 5, "step": 0.1, "unit_of_measurement": "s"}),
     CONF_ANIMATION: _choice(CONF_ANIMATION, [ANIMATION_UPLOAD, ANIMATION_LIVE, ANIMATION_STILL]),
     CONF_IDLE: _choice(CONF_IDLE, [IDLE_DARK, IDLE_PROGRAM, IDLE_KEEP]),
 }

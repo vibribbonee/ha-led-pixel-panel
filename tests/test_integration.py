@@ -10,7 +10,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.led_pixel_panel import panel as panel_module
-from custom_components.led_pixel_panel import protocol, sources
+from custom_components.led_pixel_panel import protocol, sources, transition
 from custom_components.led_pixel_panel.const import DOMAIN
 
 ADDRESS = "AA:BB:CC:DD:EE:FF"
@@ -125,7 +125,7 @@ async def setup(hass, **options):
     hass.config.components.add("bluetooth_adapters")
     entry = MockConfigEntry(
         domain=DOMAIN, title="LED panel", unique_id=ADDRESS, data={"address": ADDRESS, "width": 32, "height": 32},
-        options={"follow": [COVER], **options},
+        options={"follow": [COVER], "transition": "none", **options},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -284,6 +284,7 @@ async def test_options_form_opens(hass, device, cover):
     assert form["type"] == "form"
     done = await hass.config_entries.options.async_configure(
         form["flow_id"], {"follow": [COVER], "fit": "whole", "rotation": "180", "animation": "still", "idle": "keep", "art_minutes": 5,
+                           "transition": "slide", "transition_seconds": 1,
                            "art": ART[:1], "art_brightness": 30})
     assert done["type"] == "create_entry" and entry.options["rotation"] == "180"
     await hass.async_block_till_done()
@@ -395,3 +396,38 @@ async def test_schedule_and_modes(hass, device, cover, art):
     hass.states.async_set(COVER, "unavailable")
     hass.states.async_set(SCHEDULE, "on")
     await until(lambda: device.on is False)
+
+
+async def test_fades_between_covers_and_to_dark(hass, device, cover):
+    await setup(hass, transition="fade", transition_seconds=0.3)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.on and device.content == ("live", RED))
+    device.history.clear()
+    cover[COVER] = png("blue")
+    hass.states.async_set(COVER, "2")
+    await until(lambda: device.content == ("live", BLUE))
+    reds = [shown[0] for _, shown in device.history]
+    assert 3 <= len(reds) <= 8 and reds == sorted(reds, reverse=True)
+    device.history.clear()
+    hass.states.async_set(COVER, "unavailable")
+    await until(lambda: device.on is False)
+    assert device.history[-2:] == [("live", b"\0\0\0"), ("power", False)]
+
+
+async def test_a_newer_cover_cuts_a_fade_short(hass, device, cover):
+    await setup(hass, transition="fade", transition_seconds=5)
+    for number, colour in enumerate(["red", "blue", "yellow"]):
+        cover[COVER] = png(colour)
+        hass.states.async_set(COVER, str(number))
+        await asyncio.sleep(0.15)
+    assert ("live", BLUE) in device.history
+
+
+@pytest.mark.parametrize("kind", transition.TRANSITIONS[1:])
+def test_every_transition_keeps_the_size_and_moves(kind):
+    one, other = bytes(range(96)) * 32, bytes(reversed(range(96))) * 32
+    half = transition.between(kind, one, other, 32, 32, 0.4)
+    assert len(half) == len(one) and half not in (one, other)
+    assert transition.between(kind, one, other, 32, 32, 0) == one
+    assert transition.between(kind, one, other, 32, 32, 1) == other

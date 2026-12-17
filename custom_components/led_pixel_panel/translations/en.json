@@ -30,6 +30,8 @@
           "art_brightness": "Brightness for art",
           "fit": "Pictures that are not the panel's shape",
           "rotation": "Rotation",
+          "transition": "Change between pictures",
+          "transition_seconds": "Length of the change",
           "animation": "Animated pictures",
           "idle": "When there is nothing to show"
         },
@@ -38,7 +40,8 @@
           "animation": "Uploading is smooth, but replaces the picture stored on the panel. Live leaves the stored picture alone and plays fewer frames.",
           "art": "Pictures and GIFs to show when there is nothing to follow. Choose or upload one or more.",
           "art_when": "Optional, such as a schedule. The mode Art ignores it.",
-          "art_brightness": "Optional. Leave empty to use the panel's own brightness."
+          "art_brightness": "Optional. Leave empty to use the panel's own brightness.",
+          "transition": "The panel shows about eight pictures a second, so a change has visible steps. An uploaded animation ends without one."
         }
       }
     }
@@ -70,6 +73,15 @@
         "dark": "Turn the LEDs off",
         "program": "Show what is stored on the panel",
         "keep": "Keep the last picture"
+      }
+    },
+    "transition": {
+      "options": {
+        "none": "At once",
+        "fade": "Fade",
+        "black": "Fade through black",
+        "slide": "Slide",
+        "dissolve": "Dissolve"
       }
     }
   },

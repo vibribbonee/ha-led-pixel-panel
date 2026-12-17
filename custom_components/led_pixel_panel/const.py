@@ -9,6 +9,8 @@ CONF_FIT = "fit"
 CONF_ROTATION = "rotation"
 CONF_IDLE = "idle"
 CONF_ANIMATION = "animation"
+CONF_TRANSITION = "transition"
+CONF_TRANSITION_SECONDS = "transition_seconds"
 CONF_ART = "art"
 CONF_ART_MINUTES = "art_minutes"
 CONF_ART_WHEN = "art_when"
@@ -33,6 +35,8 @@ DEFAULTS = {
     CONF_ROTATION: "0",
     CONF_IDLE: IDLE_DARK,
     CONF_ANIMATION: ANIMATION_UPLOAD,
+    CONF_TRANSITION: "fade",
+    CONF_TRANSITION_SECONDS: 0.8,
     CONF_ART: [],
     CONF_ART_MINUTES: 10,
 }
