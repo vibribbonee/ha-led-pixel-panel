@@ -1,0 +1,17 @@
+{
+  "domain": "led_pixel_panel",
+  "name": "LED Pixel Panel",
+  "after_dependencies": ["image", "media_player", "media_source"],
+  "bluetooth": [
+    {"local_name": "LED_BLE_*", "connectable": true}
+  ],
+  "codeowners": ["@vibribbonee"],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/vibribbonee/ha-led-pixel-panel#readme",
+  "integration_type": "device",
+  "iot_class": "assumed_state",
+  "issue_tracker": "https://github.com/vibribbonee/ha-led-pixel-panel/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

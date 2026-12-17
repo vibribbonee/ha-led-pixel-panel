@@ -1,0 +1,11 @@
+{
+  "entity": {
+    "light": {"panel": {"default": "mdi:dots-grid"}},
+    "switch": {"follow": {"default": "mdi:image-sync"}, "bluetooth": {"default": "mdi:bluetooth"}},
+    "image": {"preview": {"default": "mdi:image"}}
+  },
+  "services": {
+    "show_image": {"service": "mdi:image-plus"},
+    "clear_image": {"service": "mdi:image-off"}
+  }
+}

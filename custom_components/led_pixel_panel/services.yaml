@@ -1,0 +1,30 @@
+show_image:
+  target:
+    entity:
+      integration: led_pixel_panel
+      domain: light
+  fields:
+    media:
+      selector:
+        media:
+          accept:
+            - image/*
+          image_upload: true
+    url:
+      example: https://example.com/picture.gif
+      selector:
+        text:
+          type: url
+    seconds:
+      example: 30
+      selector:
+        number:
+          min: 1
+          max: 86400
+          mode: box
+          unit_of_measurement: s
+clear_image:
+  target:
+    entity:
+      integration: led_pixel_panel
+      domain: light

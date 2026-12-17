@@ -1,0 +1,250 @@
+"""The whole integration, with a made-up panel in place of Bluetooth."""
+import asyncio
+from io import BytesIO
+from unittest.mock import patch
+
+from PIL import Image
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.led_pixel_panel import panel as panel_module
+from custom_components.led_pixel_panel import protocol, sources
+from custom_components.led_pixel_panel.const import DOMAIN
+
+ADDRESS = "AA:BB:CC:DD:EE:FF"
+COVER = "image.living_room_cover"
+
+
+def png(colour, size=(32, 32)):
+    out = BytesIO()
+    Image.new("RGB", size, colour).save(out, "PNG")
+    return out.getvalue()
+
+
+def gif():
+    frames = [Image.new("RGB", (32, 32), c) for c in ("red", "lime", "blue")]
+    out = BytesIO()
+    frames[0].save(out, "GIF", save_all=True, append_images=frames[1:], duration=50)
+    return out.getvalue()
+
+
+class FakePanel:
+    """Remembers what it was told, as the real one would show it."""
+
+    def __init__(self):
+        self.reachable, self.links, self.on, self.brightness = True, 0, None, None
+        self.content, self.history, self.lost, self.refuse = None, [], None, 0
+
+    async def open(self, _hass, _address, _name, lost):
+        if not self.reachable:
+            raise panel_module.PanelError("The panel is out of reach")
+        self.links += 1
+        self.lost = lost
+        return self
+
+    async def close(self):
+        self.lost = None
+        if self.content and self.content[0] == "live":
+            self.content = None
+
+    async def hello(self):
+        return (32, 32)
+
+    async def write(self, message):
+        if message[2:4] == b"\x07\x01":
+            self.on = bool(message[4])
+        elif message[2:4] == b"\x04\x80":
+            self.brightness = message[4]
+        self.history.append(("command", message))
+
+    async def send(self, blocks):
+        if self.refuse:
+            self.refuse -= 1
+            raise panel_module.PanelRefused("The panel refused this picture")
+        kind = {0: "live", 2: "png", 3: "gif"}[blocks[0][2]]
+        self.content = (kind, blocks[0][9:12] if kind == "live" else None)
+        self.history.append(self.content)
+
+
+@pytest.fixture
+def device():
+    fake = FakePanel()
+    with (
+        patch.object(panel_module.Link, "open", fake.open),
+        patch.object(panel_module.bluetooth, "async_register_callback", return_value=lambda: None),
+        patch.object(panel_module, "RETRY", (0.02,)),
+        patch.object(panel_module, "LINGER", 0.05),
+        patch.object(sources, "GONE_AFTER", 0.02),
+    ):
+        yield fake
+
+
+@pytest.fixture
+def cover():
+    """The picture that COVER has."""
+    files = {}
+
+    async def get(_hass, entity_id, timeout=10):
+        from homeassistant.components.image import Image as HaImage
+        return HaImage("image/png", files[entity_id])
+
+    with patch.object(sources.image, "async_get_image", get):
+        yield files
+
+
+async def setup(hass, **options):
+    hass.config.components.add("bluetooth_adapters")
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="LED panel", unique_id=ADDRESS, data={"address": ADDRESS, "width": 32, "height": 32},
+        options={"follow": [COVER], **options},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def until(check):
+    async with asyncio.timeout(3):
+        while not check():
+            await asyncio.sleep(0.005)
+
+
+async def test_leaves_the_panel_alone_until_there_is_a_picture(hass, device, cover):
+    await setup(hass)
+    await asyncio.sleep(0.05)
+    assert device.links == 0
+
+
+async def test_follows_covers_and_goes_dark_after(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "2026-01-01T10:00:00")
+    await until(lambda: device.content == ("live", b"\xff\0\0") and device.on)
+    cover[COVER] = png("blue")
+    hass.states.async_set(COVER, "2026-01-01T10:03:00")
+    await until(lambda: device.content == ("live", b"\0\0\xff"))
+    assert device.links == 1
+    hass.states.async_set(COVER, "unavailable")
+    await until(lambda: device.on is False)
+    await until(lambda: device.lost is None)  # lets go, so the phone app can connect
+    assert hass.states.get("binary_sensor.led_panel_connected").state == "off"
+
+
+async def test_shows_the_cover_before_lighting_up(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.on)
+    assert [h[0] for h in device.history] == ["live", "command"]
+
+
+async def test_comes_back_after_a_lost_connection_and_a_refusal(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = png("red")
+    device.refuse = 1
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content and device.on)
+    assert device.links == 2
+    device.content = None
+    device.lost()
+    await until(lambda: device.content == ("live", b"\xff\0\0"))
+
+
+async def test_says_why_it_cannot_be_reached(hass, device, cover):
+    device.reachable = False
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: hass.states.get("light.led_panel").attributes["problem"])
+    device.reachable = True
+    await until(lambda: device.content)
+    await until(lambda: hass.states.get("light.led_panel").attributes["problem"] is None)
+
+
+async def test_animated_covers(hass, device, cover):
+    entry = await setup(hass)
+    cover[COVER] = gif()
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content == ("gif", None))
+    hass.config_entries.async_update_entry(entry, options=dict(entry.options) | {"animation": "live"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    device.history.clear()
+    await until(lambda: {h[1] for h in device.history if h[0] == "live"} == {b"\xff\0\0", b"\0\xff\0", b"\0\0\xff"})
+
+
+async def test_a_refused_animation_shows_its_first_frame(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = gif()
+    device.refuse = 1
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content == ("live", b"\xff\0\0") and device.on)
+    assert device.links == 1
+
+
+async def test_players_and_order(hass, device, cover):
+    player = "media_player.living_room"
+    await setup(hass, follow=[COVER, player])
+    with patch.object(sources.Pictures, "_async_read", side_effect=lambda e: png("red" if e == COVER else "blue")):
+        hass.states.async_set(player, "playing", {"entity_picture": "/a"})
+        await until(lambda: device.content == ("live", b"\0\0\xff"))
+        hass.states.async_set(COVER, "1")
+        await until(lambda: device.content == ("live", b"\xff\0\0"))
+        hass.states.async_set(COVER, "unavailable")
+        await until(lambda: device.content == ("live", b"\0\0\xff"))
+        hass.states.async_set(player, "paused", {"entity_picture": "/a"})
+        await until(lambda: device.on is False)
+
+
+async def test_off_stays_off_and_brightness(hass, device, cover):
+    await setup(hass)
+    await hass.services.async_call("light", "turn_off", {"entity_id": "light.led_panel"}, blocking=True)
+    await until(lambda: device.on is False)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await asyncio.sleep(0.05)
+    assert device.on is False
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.led_panel", "brightness": 128}, blocking=True)
+    await until(lambda: device.on and device.brightness == 50 and device.content)
+
+
+async def test_bluetooth_switch_lets_go_at_once(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.on)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.led_panel_bluetooth"}, blocking=True)
+    await until(lambda: device.lost is None)
+    links = device.links
+    cover[COVER] = png("blue")
+    hass.states.async_set(COVER, "2")
+    await asyncio.sleep(0.05)
+    assert device.links == links
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.led_panel_bluetooth"}, blocking=True)
+    await until(lambda: device.content == ("live", b"\0\0\xff"))
+
+
+async def test_a_chosen_picture_gives_way_to_the_next_cover(hass, device, cover, tmp_path):
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.on)
+    target = {"entity_id": "light.led_panel"}
+    with patch("custom_components.led_pixel_panel.light.async_read_media", return_value=png("lime")) as read:
+        await hass.services.async_call(DOMAIN, "show_image", target | {"url": "https://example.com/a.png", "seconds": 1}, blocking=True)
+        read.assert_awaited_once()
+    await until(lambda: device.content == ("live", b"\0\xff\0"))
+    await hass.services.async_call(DOMAIN, "clear_image", target, blocking=True)
+    await until(lambda: device.content == ("live", b"\xff\0\0"))
+    assert (await hass.config_entries.async_unload(hass.config_entries.async_entries(DOMAIN)[0].entry_id))
+    await until(lambda: device.lost is None)
+
+
+async def test_options_form_opens(hass, device, cover):
+    entry = await setup(hass)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert form["type"] == "form"
+    done = await hass.config_entries.options.async_configure(
+        form["flow_id"], {"follow": [COVER], "fit": "whole", "rotation": "180", "animation": "still", "idle": "keep"})
+    assert done["type"] == "create_entry" and entry.options["rotation"] == "180"
+    await hass.async_block_till_done()

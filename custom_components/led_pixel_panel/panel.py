@@ -1,0 +1,312 @@
+"""Keeps one panel showing what it should, over Bluetooth."""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+import logging
+from time import monotonic
+
+from bleak import BleakClient
+from bleak.exc import BleakError
+from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
+from homeassistant.components import bluetooth
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
+
+from . import protocol
+from .const import ANIMATION_LIVE, ANIMATION_STILL, ANIMATION_UPLOAD, IDLE_DARK, IDLE_PROGRAM
+from .picture import Picture
+
+_LOGGER = logging.getLogger(__name__)
+
+ANSWER_TIMEOUT = 8
+# Only one thing can be connected, so let go when there is nothing left to show.
+LINGER = 30
+RETRY = (2, 5, 15, 30, 60)
+MAX_WRITE = 509
+
+
+class PanelError(Exception):
+    """The panel cannot be reached, or refused something."""
+
+
+class PanelRefused(PanelError):
+    """The panel answered, but does not take this picture."""
+
+
+class Link:
+    """One connection."""
+
+    def __init__(self, client: BleakClient, answers: asyncio.Queue[bytes]) -> None:
+        self._client = client
+        self._answers = answers
+        out = client.services.get_characteristic(protocol.WRITE)
+        if out is None:
+            raise PanelError("This device is not an iPixel Color panel")
+        self._out = out
+        self._confirmed = "write-without-response" not in out.properties
+
+    @classmethod
+    async def open(cls, hass: HomeAssistant, address: str, name: str, lost: Callable[[], None]) -> Link:
+        device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
+        if device is None:
+            raise PanelError("The panel is out of reach, or connected to the phone app")
+        answers: asyncio.Queue[bytes] = asyncio.Queue()
+        client = await establish_connection(
+            BleakClientWithServiceCache, device, name, lambda _client: lost(), max_attempts=2,
+            ble_device_callback=lambda: bluetooth.async_ble_device_from_address(hass, address, connectable=True) or device,
+        )
+        try:
+            link = cls(client, answers)
+            await client.start_notify(protocol.NOTIFY, lambda _c, data: answers.put_nowait(bytes(data)))
+        except BaseException:
+            await client.disconnect()
+            raise
+        return link
+
+    async def close(self) -> None:
+        try:
+            await self._client.disconnect()
+        except (BleakError, TimeoutError, EOFError):
+            _LOGGER.debug("Disconnecting failed", exc_info=True)
+
+    async def write(self, message: bytes) -> None:
+        step = max(20, min(MAX_WRITE, self._client.mtu_size - 3))
+        for at in range(0, len(message), step):
+            await self._client.write_gatt_char(self._out, message[at : at + step], response=self._confirmed)
+
+    async def hello(self) -> tuple[int, int] | None:
+        """Sets the clock and returns the size, or None for a type that is not known."""
+        self._forget_answers()
+        await self.write(protocol.hello(dt_util.now()))
+        async with asyncio.timeout(ANSWER_TIMEOUT):
+            while not protocol.is_hello(answer := await self._answers.get()):
+                pass
+        return protocol.size(answer)
+
+    async def send(self, blocks: list[bytes]) -> None:
+        for block in blocks:
+            self._forget_answers()
+            await self.write(block)
+            async with asyncio.timeout(ANSWER_TIMEOUT):
+                while (status := protocol.status(await self._answers.get())) is None:
+                    pass
+            if status == 2:
+                raise PanelRefused("The panel has no space for this picture")
+            if status not in (1, 3):
+                raise PanelRefused("The panel refused this picture")
+
+    def _forget_answers(self) -> None:
+        while not self._answers.empty():
+            self._answers.get_nowait()
+
+
+class Panel:
+    """Others say what should be shown; a single task makes it so, again after a lost connection."""
+
+    def __init__(self, hass: HomeAssistant, address: str, name: str, width: int, height: int,
+                 animation: str = ANIMATION_UPLOAD, idle: str = IDLE_DARK) -> None:
+        self._hass, self.address, self.name = hass, address, name
+        self.width, self.height = width, height
+        self._animation, self._idle = animation, idle
+        self.on = True
+        self.brightness: int | None = None  # percent, None until someone chooses one
+        self.picture: Picture | None = None
+        self.allowed = True
+        self.error: str | None = None
+        self._was_used = False
+        self._link: Link | None = None
+        self._applied: dict[str, object] = {}
+        self._wake = asyncio.Event()
+        self._listeners: set[Callable[[], None]] = set()
+
+    @property
+    def connected(self) -> bool:
+        return self._link is not None
+
+    @callback
+    def listen(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.add(listener)
+        return lambda: self._listeners.discard(listener)
+
+    @callback
+    def set(self, *, on: bool | None = None, brightness: int | None = None, allowed: bool | None = None) -> None:
+        if on is not None:
+            self.on = on
+            self._was_used = True
+        if brightness is not None:
+            self.brightness = brightness
+        if allowed is not None:
+            self.allowed = allowed
+        self._changed()
+
+    @callback
+    def show(self, picture: Picture | None) -> None:
+        """None when there is nothing to show."""
+        if picture is None and self.picture is None:
+            return
+        self._was_used = True
+        self.picture = picture.still if picture and self._animation == ANIMATION_STILL else picture
+        self._changed()
+
+    @callback
+    def _changed(self) -> None:
+        self._wake.set()
+        for listener in tuple(self._listeners):
+            listener()
+
+    def _wanted(self) -> dict[str, object]:
+        """In the order in which to send it, so that lighting up never shows the previous picture."""
+        wanted: dict[str, object] = {}
+        if not self._was_used:
+            return wanted  # leave the panel alone until there is a reason not to
+        dark = not self.on or (self.picture is None and self._idle == IDLE_DARK)
+        if dark:
+            wanted["power"] = False
+            return wanted
+        if self.brightness is not None:
+            wanted["brightness"] = self.brightness
+        if self.picture is not None:
+            wanted["content"] = self.picture
+        elif self._idle == IDLE_PROGRAM:
+            wanted["content"] = IDLE_PROGRAM
+        wanted["power"] = True
+        return wanted
+
+    def _todo(self) -> dict[str, object]:
+        return {k: v for k, v in self._wanted().items() if self._applied.get(k) != v}
+
+    async def run(self) -> None:
+        """Runs for as long as the panel is set up."""
+        failures = 0
+        stop = bluetooth.async_register_callback(
+            self._hass, self._seen, {"address": self.address, "connectable": True}, bluetooth.BluetoothScanningMode.ACTIVE,
+        )
+        try:
+            while True:
+                self._wake.clear()
+                if not self.allowed:
+                    await self._close()
+                    await self._wake.wait()
+                    continue
+                if not self._todo():
+                    await self._rest()
+                    continue
+                try:
+                    await self._apply()
+                    failures = 0
+                    self._report(None)
+                except (BleakError, TimeoutError, EOFError, PanelError) as err:
+                    self._applied.clear()
+                    await self._close()
+                    self._report(str(err) or "The panel did not answer")
+                    await self._wait(RETRY[min(failures, len(RETRY) - 1)])
+                    failures += 1
+        finally:
+            stop()
+            await self._close()
+
+    async def _rest(self) -> None:
+        """Nothing to change. Plays a live animation, and lets go of the panel when it is idle."""
+        picture = self._applied.get("content")
+        if self._link is None:
+            await self._wake.wait()
+        elif self.picture is None or not self.on:
+            if not await self._wait(LINGER):
+                await self._close()
+        elif self._animation == ANIMATION_LIVE and isinstance(picture, Picture) and picture.animated:
+            try:
+                await self._play(picture)
+            except (BleakError, TimeoutError, EOFError, PanelError):
+                self._applied.clear()
+                await self._close()
+        else:
+            await self._wake.wait()
+
+    async def _wait(self, seconds: float) -> bool:
+        """Whether something happened before the time was up."""
+        try:
+            async with asyncio.timeout(seconds):
+                await self._wake.wait()
+        except TimeoutError:
+            return False
+        return True
+
+    async def _apply(self) -> None:
+        if self._link is None:
+            self._link = await Link.open(self._hass, self.address, self.name, self._lost)
+            self._applied.clear()
+            self._changed_connection()
+            await self._link.hello()
+        link = self._link
+        for what, value in self._todo().items():
+            if what == "power":
+                await link.write(protocol.power(bool(value)))
+            elif what == "brightness":
+                await link.write(protocol.brightness(int(value)))  # type: ignore[call-overload]
+            elif isinstance(value, Picture):
+                try:
+                    await link.send(await self._blocks(value))
+                except PanelRefused as err:
+                    if not value.animated:
+                        raise
+                    _LOGGER.warning("%s: %s. Showing only its first frame", self.name, err)
+                    await link.send(protocol.live(value.frames[0][0]))
+            else:
+                await link.write(protocol.own_program())
+            if what == "power" and not value:
+                self._applied.pop("content", None)  # its program may be back when it lights up again
+            self._applied[what] = value
+
+    async def _blocks(self, picture: Picture) -> list[bytes]:
+        if picture.animated and self._animation == ANIMATION_UPLOAD:
+            return protocol.stored(await self._hass.async_add_executor_job(picture.gif), gif=True)
+        return protocol.live(picture.frames[0][0])
+
+    async def _play(self, picture: Picture) -> None:
+        """By the clock, so a slow connection leaves frames out instead of slowing down."""
+        link, total, began, last = self._link, sum(s for _, s in picture.frames), monotonic(), 0
+        while link is not None and not self._wake.is_set():
+            at = (monotonic() - began) % total
+            index = 0
+            while index < len(picture.frames) - 1 and at >= picture.frames[index][1]:
+                at -= picture.frames[index][1]
+                index += 1
+            if index != last:
+                await link.send(protocol.live(picture.frames[index][0]))
+                last = index
+            else:
+                await self._wait(max(0.01, picture.frames[index][1] - at))
+
+    @callback
+    def _seen(self, _info, _change) -> None:
+        """The panel can be reached, perhaps after the phone app let go of it."""
+        if self._link is None and self.error and self._todo():
+            self._wake.set()
+
+    @callback
+    def _lost(self) -> None:
+        if self._link is None:
+            return
+        self._link = None
+        self._applied.clear()
+        self._changed()
+
+    async def _close(self) -> None:
+        link, self._link = self._link, None
+        if link is not None:
+            await link.close()
+            self._changed_connection()
+
+    @callback
+    def _changed_connection(self) -> None:
+        for listener in tuple(self._listeners):
+            listener()
+
+    @callback
+    def _report(self, error: str | None) -> None:
+        if error != self.error:
+            if error:
+                _LOGGER.info("%s: %s. Trying again", self.name, error.rstrip("."))
+            self.error = error
+            self._changed_connection()
