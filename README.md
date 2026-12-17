@@ -13,7 +13,7 @@ Home Assistant integration for Bluetooth LED panels that normally use the iPixel
 
 ## Set up
 
-1. In HACS, open the menu, choose **Custom repositories**, and add `https://github.com/vibribbonee/ha-led-pixel-panel` as an **Integration**. Download **LED Pixel Panel** and restart Home Assistant. Without HACS, copy `custom_components/led_pixel_panel` to the `custom_components` folder instead.
+1. In the Marketplace (HACS before Home Assistant 2026.11), open the menu, choose **Custom repositories**, and add `https://github.com/vibribbonee/ha-led-pixel-panel` as an **Integration**. Download **LED Pixel Panel** and restart Home Assistant. Without it, copy `custom_components/led_pixel_panel` to the `custom_components` folder instead.
 2. Disconnect the panel in the iPixel Color app. Only one thing can be connected to it.
 3. The panel is found by itself under **Settings > Devices & services**. It must be near a Bluetooth adapter or a proxy that allows connections.
 4. Choose **Configure** and pick the pictures to follow.
