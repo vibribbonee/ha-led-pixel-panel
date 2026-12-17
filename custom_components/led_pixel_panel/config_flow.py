@@ -8,13 +8,15 @@ from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import EntitySelector, MediaSelector, NumberSelector, SelectSelector
 import voluptuous as vol
 
 from .const import (
     ANIMATION_LIVE, ANIMATION_STILL, ANIMATION_UPLOAD, CONF_ANIMATION, CONF_FIT, CONF_FOLLOW, CONF_HEIGHT, CONF_IDLE,
-    CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_ROTATION, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
+    CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_BRIGHT_LUX, CONF_BRIGHTEST, CONF_DARKEST, CONF_LIGHT_SENSOR,
+    CONF_ROTATION, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
 )
 from .panel import Link, PanelError
 from .transition import TRANSITIONS
@@ -24,22 +26,38 @@ def _choice(key: str, options: list[str]) -> SelectSelector:
     return SelectSelector({"options": options, "translation_key": key, "mode": "dropdown"})
 
 
-OPTIONS = {
-    CONF_FOLLOW: EntitySelector({"domain": ["image", "media_player"], "multiple": True, "reorder": True}),
-    CONF_ART: MediaSelector({"accept": ["image/*"], "multiple": True, "image_upload": True}),
-    CONF_ART_MINUTES: NumberSelector({"min": 1, "max": 1440, "mode": "box", "unit_of_measurement": "min"}),
-    CONF_ART_WHEN: EntitySelector({"domain": ["schedule", "binary_sensor", "input_boolean"]}),
-    CONF_ART_BRIGHTNESS: NumberSelector({"min": 1, "max": 100, "unit_of_measurement": "%"}),
-    CONF_FIT: _choice(CONF_FIT, ["crop", "whole"]),
-    CONF_ROTATION: _choice(CONF_ROTATION, ["0", "90", "180", "270"]),
-    CONF_TRANSITION: _choice(CONF_TRANSITION, TRANSITIONS),
-    CONF_TRANSITION_SECONDS: NumberSelector({"min": 0.3, "max": 5, "step": 0.1, "unit_of_measurement": "s"}),
-    CONF_ANIMATION: _choice(CONF_ANIMATION, [ANIMATION_UPLOAD, ANIMATION_LIVE, ANIMATION_STILL]),
-    CONF_IDLE: _choice(CONF_IDLE, [IDLE_DARK, IDLE_PROGRAM, IDLE_KEEP]),
-}
+def _number(low: float, high: float, unit: str, step: float = 1, mode: str = "slider") -> NumberSelector:
+    return NumberSelector({"min": low, "max": high, "step": step, "unit_of_measurement": unit, "mode": mode})
 
+
+GROUPS = {
+    "sources": {
+        CONF_FOLLOW: EntitySelector({"domain": ["image", "media_player"], "multiple": True, "reorder": True}),
+        CONF_IDLE: _choice(CONF_IDLE, [IDLE_DARK, IDLE_PROGRAM, IDLE_KEEP]),
+    },
+    "art": {
+        CONF_ART: MediaSelector({"accept": ["image/*"], "multiple": True, "image_upload": True}),
+        CONF_ART_MINUTES: _number(1, 1440, "min", mode="box"),
+        CONF_ART_WHEN: EntitySelector({"domain": ["schedule", "binary_sensor", "input_boolean"]}),
+        CONF_ART_BRIGHTNESS: _number(1, 100, "%"),
+    },
+    "brightness": {
+        CONF_LIGHT_SENSOR: EntitySelector({"domain": "sensor", "device_class": "illuminance"}),
+        CONF_DARKEST: _number(1, 100, "%"),
+        CONF_BRIGHTEST: _number(1, 100, "%"),
+        CONF_BRIGHT_LUX: _number(1, 10000, "lx", mode="box"),
+    },
+    "look": {
+        CONF_FIT: _choice(CONF_FIT, ["crop", "whole"]),
+        CONF_ROTATION: _choice(CONF_ROTATION, ["0", "90", "180", "270"]),
+        CONF_TRANSITION: _choice(CONF_TRANSITION, TRANSITIONS),
+        CONF_TRANSITION_SECONDS: _number(0.3, 5, "s", 0.1),
+        CONF_ANIMATION: _choice(CONF_ANIMATION, [ANIMATION_UPLOAD, ANIMATION_LIVE, ANIMATION_STILL]),
+    },
+}
+OPEN = ("sources", "art")
 LISTS = (CONF_FOLLOW, CONF_ART)
-OPTIONAL = (*LISTS, CONF_ART_WHEN, CONF_ART_BRIGHTNESS)
+OPTIONAL = (*LISTS, CONF_ART_WHEN, CONF_ART_BRIGHTNESS, CONF_LIGHT_SENSOR)
 
 
 class PanelFlow(ConfigFlow, domain=DOMAIN):
@@ -96,15 +114,27 @@ class PanelFlow(ConfigFlow, domain=DOMAIN):
 
 class PanelOptions(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(data={key: [] for key in LISTS} | user_input)
+        errors = {}
         now = DEFAULTS | self.config_entry.options
+        if user_input is not None:
+            now = {key: [] for key in LISTS}
+            for group in user_input.values():
+                now |= group
+            if now[CONF_DARKEST] <= now[CONF_BRIGHTEST]:
+                return self.async_create_entry(data=now)
+            errors["base"] = "darkest_above_brightest"
         entities = er.async_entries_for_config_entry(er.async_get(self.hass), self.config_entry.entry_id)
         # A panel that follows its own preview would never be done.
         own = [e.entity_id for e in entities if e.domain == "image"]
-        selectors = OPTIONS | {CONF_FOLLOW: EntitySelector(OPTIONS[CONF_FOLLOW].config | {"exclude_entities": own})}
-        schema = vol.Schema({
-            (vol.Optional(key) if key in OPTIONAL else vol.Required(key, default=now[key])): selector
-            for key, selector in selectors.items()
-        })
-        return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, now))
+        follow = EntitySelector(GROUPS["sources"][CONF_FOLLOW].config | {"exclude_entities": own})
+        schema = {}
+        for name, fields in GROUPS.items():
+            group = vol.Schema({
+                (vol.Optional(key) if key in OPTIONAL else vol.Required(key, default=now[key])):
+                    follow if key == CONF_FOLLOW else selector
+                for key, selector in fields.items()
+            })
+            schema[vol.Required(name)] = section(
+                self.add_suggested_values_to_schema(group, now), {"collapsed": name not in OPEN}
+            )
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema), errors=errors)

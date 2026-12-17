@@ -22,28 +22,62 @@
   "options": {
     "step": {
       "init": {
-        "data": {
-          "follow": "Pictures to follow",
-          "art": "Art",
-          "art_minutes": "Next piece of art after",
-          "art_when": "Show art only while this is on",
-          "art_brightness": "Brightness for art",
-          "fit": "Pictures that are not the panel's shape",
-          "rotation": "Rotation",
-          "transition": "Change between pictures",
-          "transition_seconds": "Length of the change",
-          "animation": "Animated pictures",
-          "idle": "When there is nothing to show"
-        },
-        "data_description": {
-          "follow": "Image entities, such as the current album cover, or media players. The first one that has a picture is shown.",
-          "animation": "Uploading is smooth, but replaces the picture stored on the panel. Live leaves the stored picture alone and plays fewer frames.",
-          "art": "Pictures and GIFs to show when there is nothing to follow. Choose or upload one or more.",
-          "art_when": "Optional, such as a schedule. The mode Art ignores it.",
-          "art_brightness": "Optional. Leave empty to use the panel's own brightness.",
-          "transition": "The panel shows about eight pictures a second, so a change has visible steps. An uploaded animation ends without one."
+        "sections": {
+          "sources": {
+            "name": "Music and other pictures",
+            "data": {
+              "follow": "Pictures to follow",
+              "idle": "When there is nothing to show"
+            },
+            "data_description": {
+              "follow": "Image entities, such as the current album cover, or media players. The first one that has a picture is shown."
+            }
+          },
+          "art": {
+            "name": "Art",
+            "data": {
+              "art": "Art",
+              "art_minutes": "Next piece of art after",
+              "art_when": "Show art only while this is on",
+              "art_brightness": "Brightness for art"
+            },
+            "data_description": {
+              "art": "Pictures and GIFs to show when there is nothing to follow. Choose or upload one or more.",
+              "art_when": "Optional, such as a schedule. The mode Art ignores it.",
+              "art_brightness": "Optional. Leave empty to use the panel's own brightness. With a light sensor, this is a share of the automatic brightness."
+            }
+          },
+          "brightness": {
+            "name": "Automatic brightness",
+            "data": {
+              "light_sensor": "Light sensor",
+              "darkest": "Brightness in the dark",
+              "brightest": "Brightness in a bright room",
+              "bright_lux": "A bright room has"
+            },
+            "data_description": {
+              "light_sensor": "Optional. The brightness then follows the room. Moving the panel's brightness slider makes it lighter or darker from there on, and it keeps following."
+            }
+          },
+          "look": {
+            "name": "Display",
+            "data": {
+              "fit": "Pictures that are not the panel's shape",
+              "rotation": "Rotation",
+              "transition": "Change between pictures",
+              "transition_seconds": "Length of the change",
+              "animation": "Animated pictures"
+            },
+            "data_description": {
+              "transition": "The panel shows about eight pictures a second, so a change has visible steps. An uploaded animation ends without one.",
+              "animation": "Uploading is smooth, but replaces the picture stored on the panel. Live leaves the stored picture alone and plays fewer frames."
+            }
+          }
         }
       }
+    },
+    "error": {
+      "darkest_above_brightest": "The brightness in the dark is higher than in a bright room."
     }
   },
   "selector": {
@@ -109,6 +143,11 @@
           "follow": "Music and followed pictures only",
           "art": "Art only"
         }
+      }
+    },
+    "number": {
+      "brightness_offset": {
+        "name": "Brightness offset"
       }
     }
   },

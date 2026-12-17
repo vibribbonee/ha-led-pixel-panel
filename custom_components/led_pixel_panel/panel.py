@@ -145,6 +145,7 @@ class Panel:
         self.on = True
         self.brightness: int | None = None  # percent, None until someone chooses one
         self.dimmed: int | None = None  # percent, for pictures that have their own brightness
+        self.automatic = False  # then dimmed is a share of the brightness
         self.picture: Picture | None = None
         self.allowed = True
         self.error: str | None = None
@@ -187,6 +188,10 @@ class Panel:
     @callback
     def _changed(self) -> None:
         self._wake.set()
+        self.notify()
+
+    @callback
+    def notify(self) -> None:
         for listener in tuple(self._listeners):
             listener()
 
@@ -200,6 +205,8 @@ class Panel:
             wanted["power"] = False
             return wanted
         level = self.brightness if self.dimmed is None else self.dimmed
+        if self.automatic and self.brightness is not None and self.dimmed is not None:
+            level = max(1, round(self.brightness * self.dimmed / 100))
         if level is None and "brightness" in self._applied:
             level = 100  # back from a dimmed picture, and nobody chose a brightness
         if level is not None:
@@ -274,7 +281,7 @@ class Panel:
         if self._link is None:
             self._link = await Link.open(self._hass, self.address, self.name, self._lost)
             self._applied.clear()
-            self._changed_connection()
+            self.notify()
             await self._link.hello()
         link = self._link
         for what, value in self._todo().items():
@@ -360,12 +367,7 @@ class Panel:
         link, self._link = self._link, None
         if link is not None:
             await link.close()
-            self._changed_connection()
-
-    @callback
-    def _changed_connection(self) -> None:
-        for listener in tuple(self._listeners):
-            listener()
+            self.notify()
 
     @callback
     def _report(self, error: str | None) -> None:
@@ -373,4 +375,4 @@ class Panel:
             if error:
                 _LOGGER.info("%s: %s. Trying again", self.name, error.rstrip("."))
             self.error = error
-            self._changed_connection()
+            self.notify()

@@ -36,6 +36,7 @@ class PanelLight(PanelEntity, LightEntity, RestoreEntity):
 
     def __init__(self, entry: PanelEntry) -> None:
         super().__init__(entry, "panel")
+        self.auto = entry.runtime_data.auto
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -60,7 +61,9 @@ class PanelLight(PanelEntity, LightEntity, RestoreEntity):
 
     async def async_turn_on(self, **kwargs) -> None:
         level = kwargs.get(ATTR_BRIGHTNESS)
-        self.panel.set(on=True, brightness=None if level is None else _percent(level))
+        self.panel.set(on=True)
+        if level is not None:
+            self.auto.choose(_percent(level))
 
     async def async_turn_off(self, **kwargs) -> None:
         self.panel.set(on=False)

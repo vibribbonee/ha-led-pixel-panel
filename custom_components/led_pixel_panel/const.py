@@ -11,6 +11,10 @@ CONF_IDLE = "idle"
 CONF_ANIMATION = "animation"
 CONF_TRANSITION = "transition"
 CONF_TRANSITION_SECONDS = "transition_seconds"
+CONF_LIGHT_SENSOR = "light_sensor"
+CONF_DARKEST = "darkest"
+CONF_BRIGHTEST = "brightest"
+CONF_BRIGHT_LUX = "bright_lux"
 CONF_ART = "art"
 CONF_ART_MINUTES = "art_minutes"
 CONF_ART_WHEN = "art_when"
@@ -37,6 +41,9 @@ DEFAULTS = {
     CONF_ANIMATION: ANIMATION_UPLOAD,
     CONF_TRANSITION: "fade",
     CONF_TRANSITION_SECONDS: 0.8,
+    CONF_DARKEST: 2,
+    CONF_BRIGHTEST: 50,
+    CONF_BRIGHT_LUX: 100,
     CONF_ART: [],
     CONF_ART_MINUTES: 10,
 }

@@ -10,7 +10,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.led_pixel_panel import panel as panel_module
-from custom_components.led_pixel_panel import protocol, sources, transition
+from custom_components.led_pixel_panel import auto_brightness, protocol, sources, transition
 from custom_components.led_pixel_panel.const import DOMAIN
 
 ADDRESS = "AA:BB:CC:DD:EE:FF"
@@ -103,6 +103,7 @@ def device():
         patch.object(panel_module, "RETRY", (0.02,)),
         patch.object(panel_module, "LINGER", 0.05),
         patch.object(sources, "GONE_AFTER", 0.02),
+        patch.object(auto_brightness, "SETTLE", 0.01),
     ):
         yield fake
     assert not fake.overpainted
@@ -282,14 +283,21 @@ async def test_options_form_opens(hass, device, cover):
     entry = await setup(hass)
     form = await hass.config_entries.options.async_init(entry.entry_id)
     assert form["type"] == "form"
-    done = await hass.config_entries.options.async_configure(
-        form["flow_id"], {"follow": [COVER], "fit": "whole", "rotation": "180", "animation": "still", "idle": "keep", "art_minutes": 5,
-                           "transition": "slide", "transition_seconds": 1,
-                           "art": ART[:1], "art_brightness": 30})
+    given = {
+        "sources": {"follow": [COVER], "idle": "keep"},
+        "art": {"art": ART[:1], "art_minutes": 5, "art_brightness": 30},
+        "brightness": {"light_sensor": LUX, "darkest": 60, "brightest": 50, "bright_lux": 100},
+        "look": {"fit": "whole", "rotation": "180", "transition": "slide", "transition_seconds": 1, "animation": "still"},
+    }
+    wrong = await hass.config_entries.options.async_configure(form["flow_id"], given)
+    assert wrong["errors"] == {"base": "darkest_above_brightest"}
+    given["brightness"]["darkest"] = 3
+    done = await hass.config_entries.options.async_configure(form["flow_id"], given)
     assert done["type"] == "create_entry" and entry.options["rotation"] == "180"
     await hass.async_block_till_done()
 
 
+LUX = "sensor.room_illuminance"
 SCHEDULE = "schedule.art"
 ART = [{"media_content_id": "media-source://media_source/local/a.png", "media_content_type": "image/png"},
        {"media_content_id": "media-source://media_source/local/b.png", "media_content_type": "image/png"}]
@@ -431,3 +439,31 @@ def test_every_transition_keeps_the_size_and_moves(kind):
     assert len(half) == len(one) and half not in (one, other)
     assert transition.between(kind, one, other, 32, 32, 0) == one
     assert transition.between(kind, one, other, 32, 32, 1) == other
+
+
+async def test_brightness_follows_the_room_with_an_offset(hass, device, cover, art):
+    hass.states.async_set(LUX, "unknown")
+    await setup(hass, light_sensor=LUX, art=ART[:1], art_brightness=50)
+    await until(lambda: device.on)
+    hass.states.async_set(LUX, "80")
+    await until(lambda: device.brightness == 20)  # 40, and art gets half of it
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.brightness == 40)
+    hass.states.async_set(LUX, "0")
+    await until(lambda: device.brightness == 2)
+    hass.states.async_set(LUX, "unavailable")
+    await asyncio.sleep(0.05)
+    assert device.brightness == 2
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.led_panel", "brightness_pct": 12}, blocking=True)
+    await until(lambda: device.brightness == 12)
+    assert hass.states.get("number.led_panel_brightness_offset").state == "10"
+    hass.states.async_set(LUX, "1000")
+    await until(lambda: device.brightness == 60)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.led_panel_brightness_offset", "value": -20}, blocking=True)
+    await until(lambda: device.brightness == 30)
+
+
+async def test_no_offset_without_a_sensor(hass, device, cover):
+    await setup(hass)
+    assert hass.states.get("number.led_panel_brightness_offset") is None

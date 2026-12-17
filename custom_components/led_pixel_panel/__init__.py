@@ -10,16 +10,18 @@ from homeassistant.core import HomeAssistant
 from .const import (
     CONF_ANIMATION, CONF_HEIGHT, CONF_IDLE, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS,
 )
+from .auto_brightness import AutoBrightness
 from .panel import Panel
 from .sources import Pictures
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.IMAGE, Platform.LIGHT, Platform.SELECT, Platform.SWITCH]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.IMAGE, Platform.LIGHT, Platform.NUMBER, Platform.SELECT, Platform.SWITCH]
 
 
 @dataclass
 class Data:
     panel: Panel
     pictures: Pictures
+    auto: AutoBrightness
 
 
 type PanelEntry = ConfigEntry[Data]
@@ -32,9 +34,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
         o[CONF_TRANSITION], o[CONF_TRANSITION_SECONDS],
     )
     pictures = Pictures(hass, panel, o)
-    entry.runtime_data = Data(panel, pictures)
+    entry.runtime_data = Data(panel, pictures, AutoBrightness(hass, panel, o))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_create_background_task(hass, panel.run(), f"led_pixel_panel {entry.title}")
+    entry.async_on_unload(entry.runtime_data.auto.start())
     entry.async_on_unload(pictures.start())
     return True
 
