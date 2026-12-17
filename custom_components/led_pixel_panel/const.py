@@ -9,6 +9,15 @@ CONF_FIT = "fit"
 CONF_ROTATION = "rotation"
 CONF_IDLE = "idle"
 CONF_ANIMATION = "animation"
+CONF_ART = "art"
+CONF_ART_MINUTES = "art_minutes"
+CONF_ART_WHEN = "art_when"
+CONF_ART_BRIGHTNESS = "art_brightness"
+
+MODE_AUTO = "auto"
+MODE_FOLLOW = "follow"
+MODE_ART = "art"
+MODES = [MODE_AUTO, MODE_FOLLOW, MODE_ART]
 
 IDLE_DARK = "dark"
 IDLE_PROGRAM = "program"
@@ -24,4 +33,6 @@ DEFAULTS = {
     CONF_ROTATION: "0",
     CONF_IDLE: IDLE_DARK,
     CONF_ANIMATION: ANIMATION_UPLOAD,
+    CONF_ART: [],
+    CONF_ART_MINUTES: 10,
 }

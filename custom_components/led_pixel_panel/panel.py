@@ -44,7 +44,7 @@ class Link:
         if out is None:
             raise PanelError("This device is not an iPixel Color panel")
         self._out = out
-        self._drawing = False
+        self.drawing = False
         self._confirmed = "write-without-response" not in out.properties
 
     @classmethod
@@ -86,9 +86,9 @@ class Link:
         return protocol.size(answer)
 
     async def show_live(self, rgb: bytes) -> None:
-        if not self._drawing:
+        if not self.drawing:
             await self.write(protocol.drawing(True))
-            self._drawing = True
+            self.drawing = True
         await self._send(protocol.live(rgb))
 
     async def store(self, gif: bytes) -> None:
@@ -96,18 +96,17 @@ class Link:
         await self._send(protocol.stored(gif, gif=True))
 
     async def stop_drawing(self) -> None:
-        if self._drawing:
+        if self.drawing:
             await self.write(protocol.drawing(False))
-            self._drawing = False
+            self.drawing = False
 
     async def show_own_program(self) -> None:
         await self.write(protocol.own_program())
-        self._drawing = False
+        self.drawing = False
 
     async def power(self, on: bool) -> None:
         await self.write(protocol.power(on))
-        if not on:
-            self._drawing = False  # it may start its own program when it lights up again
+        self.drawing = False  # it may start its own program when it lights up
 
     async def _send(self, blocks: list[bytes]) -> None:
         for block in blocks:
@@ -136,6 +135,7 @@ class Panel:
         self._animation, self._idle = animation, idle
         self.on = True
         self.brightness: int | None = None  # percent, None until someone chooses one
+        self.dimmed: int | None = None  # percent, for pictures that have their own brightness
         self.picture: Picture | None = None
         self.allowed = True
         self.error: str | None = None
@@ -166,8 +166,9 @@ class Panel:
         self._changed()
 
     @callback
-    def show(self, picture: Picture | None) -> None:
-        """None when there is nothing to show."""
+    def show(self, picture: Picture | None, brightness: int | None = None) -> None:
+        """None when there is nothing to show. A brightness counts for this picture only."""
+        self.dimmed = brightness if picture else None
         if picture is None and self.picture is None:
             return
         self._was_used = True
@@ -189,8 +190,11 @@ class Panel:
         if dark:
             wanted["power"] = False
             return wanted
-        if self.brightness is not None:
-            wanted["brightness"] = self.brightness
+        level = self.brightness if self.dimmed is None else self.dimmed
+        if level is None and "brightness" in self._applied:
+            level = 100  # back from a dimmed picture, and nobody chose a brightness
+        if level is not None:
+            wanted["brightness"] = level
         if self.picture is not None:
             wanted["content"] = self.picture
         elif self._idle == IDLE_PROGRAM:
@@ -266,7 +270,12 @@ class Panel:
         link = self._link
         for what, value in self._todo().items():
             if what == "power":
+                live = link.drawing
                 await link.power(bool(value))
+                shown = self._applied.get("content")
+                if value and live and isinstance(shown, Picture):
+                    # A panel that was dark does not keep a live picture that it got before lighting up.
+                    await link.show_live(shown.frames[0][0])
             elif what == "brightness":
                 await link.write(protocol.brightness(int(value)))  # type: ignore[call-overload]
             elif isinstance(value, Picture):
@@ -283,8 +292,11 @@ class Panel:
                 self._applied.pop("content", None)  # its program may be back when it lights up again
             self._applied[what] = value
 
+    def _uploads(self, picture: Picture) -> bool:
+        return picture.animated and self._animation == ANIMATION_UPLOAD
+
     async def _show(self, link: Link, picture: Picture) -> None:
-        if picture.animated and self._animation == ANIMATION_UPLOAD:
+        if self._uploads(picture):
             await link.store(await self._hass.async_add_executor_job(picture.gif))
         else:
             await link.show_live(picture.frames[0][0])

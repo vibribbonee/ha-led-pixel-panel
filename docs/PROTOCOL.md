@@ -32,6 +32,8 @@ Send `05 00 04 01 03` before the first live picture. Without it, a GIF stored on
 
 Reported: 1 enters with a cleared panel, 0 leaves and goes back to the stored program.
 
+Send a live picture again after switching the panel on. One that was sent while it was off is not shown, and the screen stays black. **Seen**
+
 ## Stored pictures
 
 **Seen** for a GIF in slot 0, reported for the rest: PNG is type `02 00`, GIF type `03 00`, in blocks of up to 12288 bytes. Each has a 15-byte header: the nine bytes above with the full file length, then its CRC32, `00` (PNG) or `02` (GIF), and the slot. The panel answers each block before the next is sent; the last answer to a GIF is `05 00 03 00 03`.

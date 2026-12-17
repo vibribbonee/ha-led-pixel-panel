@@ -1,11 +1,32 @@
 {
   "entity": {
-    "light": {"panel": {"default": "mdi:dots-grid"}},
-    "switch": {"follow": {"default": "mdi:image-sync"}, "bluetooth": {"default": "mdi:bluetooth"}},
-    "image": {"preview": {"default": "mdi:image"}}
+    "light": {
+      "panel": {
+        "default": "mdi:dots-grid"
+      }
+    },
+    "switch": {
+      "bluetooth": {
+        "default": "mdi:bluetooth"
+      }
+    },
+    "image": {
+      "preview": {
+        "default": "mdi:image"
+      }
+    },
+    "select": {
+      "mode": {
+        "default": "mdi:image-multiple"
+      }
+    }
   },
   "services": {
-    "show_image": {"service": "mdi:image-plus"},
-    "clear_image": {"service": "mdi:image-off"}
+    "show_image": {
+      "service": "mdi:image-plus"
+    },
+    "clear_image": {
+      "service": "mdi:image-off"
+    }
   }
 }

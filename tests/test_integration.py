@@ -4,6 +4,7 @@ from io import BytesIO
 from unittest.mock import Mock, patch
 
 from bleak.exc import BleakError
+from homeassistant.exceptions import HomeAssistantError
 from PIL import Image
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -83,6 +84,8 @@ class FakePanel:
         if kind == b"\x04\x01":
             self.drawing = message[4] in (1, 3)
         elif kind == b"\x07\x01":
+            if message[4] and not self.on and self.content and self.content[0] == "live":
+                self.content, self.drawing = None, False  # as seen on a real panel
             self.on = bool(message[4])
             self.history.append(("power", self.on))
         elif kind == b"\x04\x80":
@@ -162,7 +165,7 @@ async def test_shows_the_cover_before_lighting_up(hass, device, cover):
     cover[COVER] = png("red")
     hass.states.async_set(COVER, "1")
     await until(lambda: device.on)
-    assert device.history == [("live", b"\xff\0\0"), ("power", True)]
+    assert device.history[:2] == [("live", b"\xff\0\0"), ("power", True)]
 
 
 async def test_comes_back_after_a_lost_connection_and_a_refusal(hass, device, cover):
@@ -280,6 +283,115 @@ async def test_options_form_opens(hass, device, cover):
     form = await hass.config_entries.options.async_init(entry.entry_id)
     assert form["type"] == "form"
     done = await hass.config_entries.options.async_configure(
-        form["flow_id"], {"follow": [COVER], "fit": "whole", "rotation": "180", "animation": "still", "idle": "keep"})
+        form["flow_id"], {"follow": [COVER], "fit": "whole", "rotation": "180", "animation": "still", "idle": "keep", "art_minutes": 5,
+                           "art": ART[:1], "art_brightness": 30})
     assert done["type"] == "create_entry" and entry.options["rotation"] == "180"
     await hass.async_block_till_done()
+
+
+SCHEDULE = "schedule.art"
+ART = [{"media_content_id": "media-source://media_source/local/a.png", "media_content_type": "image/png"},
+       {"media_content_id": "media-source://media_source/local/b.png", "media_content_type": "image/png"}]
+
+
+@pytest.fixture
+def art():
+    async def read(_hass, item):
+        return png("yellow" if item.endswith("a.png") else "blue")
+
+    with patch.object(sources, "async_read_media", read):
+        yield
+
+
+YELLOW, BLUE, RED = b"\xff\xff\0", b"\0\0\xff", b"\xff\0\0"
+
+
+def choose(hass, mode):
+    return hass.services.async_call("select", "select_option", {"entity_id": "select.led_panel_mode", "option": mode}, blocking=True)
+
+
+async def test_followed_before_home_assistant_has_started(hass, device, cover):
+    from homeassistant.core import CoreState
+    hass.set_state(CoreState.starting)
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content == ("live", RED) and device.on)
+
+
+async def test_lights_up_with_the_picture_after_being_dark(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.on)
+    hass.states.async_set(COVER, "unavailable")
+    await until(lambda: device.on is False)
+    hass.states.async_set(COVER, "2")
+    await until(lambda: device.on and device.content == ("live", RED) and device.drawing)
+
+
+async def test_back_to_the_cover_without_going_dark(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.on and device.content)
+    target = {"entity_id": "light.led_panel"}
+    with patch("custom_components.led_pixel_panel.light.async_read_media", return_value=png("lime")):
+        await hass.services.async_call(DOMAIN, "show_image", target | {"url": "https://example.com/a.png"}, blocking=True)
+    await until(lambda: device.content == ("live", b"\0\xff\0"))
+    await hass.services.async_call(DOMAIN, "clear_image", target, blocking=True)
+    await until(lambda: device.content == ("live", RED))
+    assert ("power", False) not in device.history
+
+
+async def test_a_cover_that_cannot_be_read_at_first(hass, device, cover):
+    await setup(hass)
+    with patch.object(sources, "READ_AGAIN", (0.01, 0.01)):
+        tries = iter([HomeAssistantError("not yet"), HomeAssistantError("not yet"), png("red")])
+
+        async def read(_self, _entity):
+            if isinstance(result := next(tries), Exception):
+                raise result
+            return result
+
+        with patch.object(sources.Pictures, "_async_read", read):
+            hass.states.async_set(COVER, "1")
+            await until(lambda: device.content == ("live", RED))
+
+
+async def test_art_when_there_is_no_music_and_its_brightness(hass, device, cover, art):
+    await setup(hass, art=ART[:1], art_brightness=20)
+    await until(lambda: device.content == ("live", YELLOW) and device.on and device.brightness == 20)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content == ("live", RED) and device.brightness == 100)
+    hass.states.async_set(COVER, "unavailable")
+    await until(lambda: device.content == ("live", YELLOW) and device.brightness == 20)
+    assert ("power", False) not in device.history
+
+
+async def test_art_changes_by_itself(hass, device, cover, art):
+    await setup(hass, art=ART, art_minutes=0.0005)
+    await until(lambda: {("live", YELLOW), ("live", BLUE)} <= set(device.history))
+
+
+async def test_schedule_and_modes(hass, device, cover, art):
+    hass.states.async_set(SCHEDULE, "off")
+    await setup(hass, art=ART[:1], art_when=SCHEDULE)
+    await asyncio.sleep(0.05)
+    assert device.links == 0
+    hass.states.async_set(SCHEDULE, "on")
+    await until(lambda: device.content == ("live", YELLOW) and device.on)
+    hass.states.async_set(SCHEDULE, "off")
+    await until(lambda: device.on is False)
+    await choose(hass, "art")
+    await until(lambda: device.content == ("live", YELLOW) and device.on)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await asyncio.sleep(0.05)
+    assert device.content == ("live", YELLOW)
+    await choose(hass, "follow")
+    await until(lambda: device.content == ("live", RED))
+    hass.states.async_set(COVER, "unavailable")
+    hass.states.async_set(SCHEDULE, "on")
+    await until(lambda: device.on is False)

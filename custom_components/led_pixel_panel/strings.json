@@ -4,10 +4,14 @@
     "step": {
       "user": {
         "description": "Disconnect the panel in the iPixel Color app first. Only one thing can be connected to it.",
-        "data": {"address": "Panel"}
+        "data": {
+          "address": "Panel"
+        }
       }
     },
-    "error": {"cannot_connect": "The panel did not answer. Disconnect it in the phone app, and make sure it is near a Bluetooth adapter or proxy."},
+    "error": {
+      "cannot_connect": "The panel did not answer. Disconnect it in the phone app, and make sure it is near a Bluetooth adapter or proxy."
+    },
     "abort": {
       "already_configured": "This panel is already set up.",
       "already_in_progress": "This panel is already being set up.",
@@ -20,39 +24,104 @@
       "init": {
         "data": {
           "follow": "Pictures to follow",
+          "art": "Art",
+          "art_minutes": "Next piece of art after",
+          "art_when": "Show art only while this is on",
+          "art_brightness": "Brightness for art",
           "fit": "Pictures that are not the panel's shape",
           "rotation": "Rotation",
           "animation": "Animated pictures",
-          "idle": "When there is no picture"
+          "idle": "When there is nothing to show"
         },
         "data_description": {
           "follow": "Image entities, such as the current album cover, or media players. The first one that has a picture is shown.",
-          "animation": "Uploading is smooth, but replaces the picture stored on the panel. Live leaves the stored picture alone and plays fewer frames."
+          "animation": "Uploading is smooth, but replaces the picture stored on the panel. Live leaves the stored picture alone and plays fewer frames.",
+          "art": "Pictures and GIFs to show when there is nothing to follow. Choose or upload one or more.",
+          "art_when": "Optional, such as a schedule. The mode Art ignores it.",
+          "art_brightness": "Optional. Leave empty to use the panel's own brightness."
         }
       }
     }
   },
   "selector": {
-    "fit": {"options": {"crop": "Fill the panel, cut the edges off", "whole": "Show all of it, with black bars"}},
-    "rotation": {"options": {"0": "None", "90": "90° clockwise", "180": "Upside down", "270": "90° anticlockwise"}},
-    "animation": {"options": {"upload": "Upload to the panel", "live": "Play live", "still": "Show the first frame only"}},
-    "idle": {"options": {"dark": "Turn the LEDs off", "program": "Show what is stored on the panel", "keep": "Keep the last picture"}}
+    "fit": {
+      "options": {
+        "crop": "Fill the panel, cut the edges off",
+        "whole": "Show all of it, with black bars"
+      }
+    },
+    "rotation": {
+      "options": {
+        "0": "None",
+        "90": "90° clockwise",
+        "180": "Upside down",
+        "270": "90° anticlockwise"
+      }
+    },
+    "animation": {
+      "options": {
+        "upload": "Upload to the panel",
+        "live": "Play live",
+        "still": "Show the first frame only"
+      }
+    },
+    "idle": {
+      "options": {
+        "dark": "Turn the LEDs off",
+        "program": "Show what is stored on the panel",
+        "keep": "Keep the last picture"
+      }
+    }
   },
   "entity": {
-    "switch": {"follow": {"name": "Follow pictures"}, "bluetooth": {"name": "Bluetooth"}},
-    "image": {"preview": {"name": "Preview"}},
-    "binary_sensor": {"connected": {"name": "Connected"}}
+    "switch": {
+      "bluetooth": {
+        "name": "Bluetooth"
+      }
+    },
+    "image": {
+      "preview": {
+        "name": "Preview"
+      }
+    },
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      }
+    },
+    "select": {
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Auto",
+          "follow": "Music and followed pictures only",
+          "art": "Art only"
+        }
+      }
+    }
   },
   "services": {
     "show_image": {
       "name": "Show a picture",
       "description": "Shows a picture or GIF until the followed picture changes, or for a while.",
       "fields": {
-        "media": {"name": "Picture", "description": "Choose or upload one."},
-        "url": {"name": "Address", "description": "Instead of choosing a picture."},
-        "seconds": {"name": "For", "description": "Leave empty to keep it."}
+        "media": {
+          "name": "Picture",
+          "description": "Choose or upload one."
+        },
+        "url": {
+          "name": "Address",
+          "description": "Instead of choosing a picture."
+        },
+        "seconds": {
+          "name": "For",
+          "description": "Leave empty to keep it."
+        }
       }
     },
-    "clear_image": {"name": "Stop showing a picture", "description": "Goes back to the pictures that are followed."}
+    "clear_image": {
+      "name": "Stop showing a picture",
+      "description": "Goes back to the pictures that are followed."
+    }
   }
 }

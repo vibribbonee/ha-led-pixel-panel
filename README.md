@@ -2,21 +2,31 @@
 
 Home Assistant integration for Bluetooth LED panels that normally use the iPixel Color app, such as the Action LED pixel board (ACT1026, 32x32).
 
-> **Status: early.** Tested against a simulated panel. Sending pictures has been tried on a real ACT1026, but not yet from Home Assistant.
+> **Status: early.** Works on a real ACT1026 through Home Assistant. Other sizes should work, but have not been tried.
 
 ## What it does
 
-- Follows any `image` entity or media player, so album covers appear by themselves. Choose several: the first that has a picture is shown. Any number of panels can follow the same one.
-- Shows a picture or GIF that you choose, upload, or give as an address, for a while or until the next cover.
-- Turns the LEDs off when there is nothing to show, or goes back to what is stored on the panel.
-- On, off, brightness, rotation, and a preview for dashboards.
+- **Follows pictures:** any media player or `image` entity, so album covers appear by themselves. Choose several, and the first that has a picture is shown.
+- **Shows art:** pictures and GIFs that you choose or upload, one after the other. All day, or only while a schedule is on, and at its own brightness if you like.
+- **Shows one picture** on request, for a while or until the next cover.
+- When there is nothing to show, the LEDs turn off. Or it keeps the last picture, or goes back to what is stored on the panel.
+
+Every panel is a device of its own with its own pictures, art and settings. It needs no other integration.
+
+| Mode | Shows |
+| --- | --- |
+| Auto | Followed pictures, otherwise art |
+| Music and followed pictures only | No art |
+| Art only | Art, also outside its schedule |
+
+Use the panel's light to turn it off or change the brightness.
 
 ## Set up
 
 1. In the Marketplace (HACS before Home Assistant 2026.11), open the menu, choose **Custom repositories**, and add `https://github.com/vibribbonee/ha-led-pixel-panel` as an **Integration**. Download **LED Pixel Panel** and restart Home Assistant. Without it, copy `custom_components/led_pixel_panel` to the `custom_components` folder instead.
 2. Disconnect the panel in the iPixel Color app. Only one thing can be connected to it.
 3. The panel is found by itself under **Settings > Devices & services**. It must be near a Bluetooth adapter or a proxy that allows connections.
-4. Choose **Configure** and pick the pictures to follow.
+4. Choose **Configure**, and pick what to follow and which art to show. For set times, first make a schedule under **Settings > Devices & services > Helpers**.
 
 To use the phone app again, turn off the panel's **Bluetooth** switch.
 

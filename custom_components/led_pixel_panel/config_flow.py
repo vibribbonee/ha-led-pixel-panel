@@ -9,12 +9,12 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.selector import EntitySelector, SelectSelector
+from homeassistant.helpers.selector import EntitySelector, MediaSelector, NumberSelector, SelectSelector
 import voluptuous as vol
 
 from .const import (
     ANIMATION_LIVE, ANIMATION_STILL, ANIMATION_UPLOAD, CONF_ANIMATION, CONF_FIT, CONF_FOLLOW, CONF_HEIGHT, CONF_IDLE,
-    CONF_ROTATION, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
+    CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_ROTATION, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
 )
 from .panel import Link, PanelError
 
@@ -25,11 +25,18 @@ def _choice(key: str, options: list[str]) -> SelectSelector:
 
 OPTIONS = {
     CONF_FOLLOW: EntitySelector({"domain": ["image", "media_player"], "multiple": True, "reorder": True}),
+    CONF_ART: MediaSelector({"accept": ["image/*"], "multiple": True, "image_upload": True}),
+    CONF_ART_MINUTES: NumberSelector({"min": 1, "max": 1440, "mode": "box", "unit_of_measurement": "min"}),
+    CONF_ART_WHEN: EntitySelector({"domain": ["schedule", "binary_sensor", "input_boolean"]}),
+    CONF_ART_BRIGHTNESS: NumberSelector({"min": 1, "max": 100, "unit_of_measurement": "%"}),
     CONF_FIT: _choice(CONF_FIT, ["crop", "whole"]),
     CONF_ROTATION: _choice(CONF_ROTATION, ["0", "90", "180", "270"]),
     CONF_ANIMATION: _choice(CONF_ANIMATION, [ANIMATION_UPLOAD, ANIMATION_LIVE, ANIMATION_STILL]),
     CONF_IDLE: _choice(CONF_IDLE, [IDLE_DARK, IDLE_PROGRAM, IDLE_KEEP]),
 }
+
+LISTS = (CONF_FOLLOW, CONF_ART)
+OPTIONAL = (*LISTS, CONF_ART_WHEN, CONF_ART_BRIGHTNESS)
 
 
 class PanelFlow(ConfigFlow, domain=DOMAIN):
@@ -87,14 +94,14 @@ class PanelFlow(ConfigFlow, domain=DOMAIN):
 class PanelOptions(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data={CONF_FOLLOW: []} | user_input)
+            return self.async_create_entry(data={key: [] for key in LISTS} | user_input)
         now = DEFAULTS | self.config_entry.options
         entities = er.async_entries_for_config_entry(er.async_get(self.hass), self.config_entry.entry_id)
         # A panel that follows its own preview would never be done.
         own = [e.entity_id for e in entities if e.domain == "image"]
         selectors = OPTIONS | {CONF_FOLLOW: EntitySelector(OPTIONS[CONF_FOLLOW].config | {"exclude_entities": own})}
         schema = vol.Schema({
-            (vol.Optional if key == CONF_FOLLOW else vol.Required)(key, **({} if key == CONF_FOLLOW else {"default": now[key]})): selector
+            (vol.Optional(key) if key in OPTIONAL else vol.Required(key, default=now[key])): selector
             for key, selector in selectors.items()
         })
         return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, now))
