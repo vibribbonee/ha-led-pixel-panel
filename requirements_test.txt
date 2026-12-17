@@ -1,1 +1,10 @@
-pillow>=11
+pillow
+# What Home Assistant's bluetooth and usb parts need
+aiousbwatcher
+bleak
+bleak-retry-connector
+bluetooth-adapters
+bluetooth-auto-recovery
+bluetooth-data-tools
+habluetooth
+serialx
