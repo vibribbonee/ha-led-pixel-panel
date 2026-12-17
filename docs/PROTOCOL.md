@@ -24,6 +24,14 @@
 
 The panel answers `05 00 00 00 01`. Sending took 18 ms and the answer came 76 ms later, and 80 pictures in a row ran at 8.4 a second, each answered, with a phone nearby. Another project sends a JPEG here instead; this panel got plain pixels.
 
+### Drawing mode
+
+Send `05 00 04 01 03` before the first live picture. Without it, a GIF stored on the panel keeps playing and paints over each live picture, which looks like flicker. **Seen**
+
+`05 00 04 01 02` leaves the mode again and is what this integration sends before a stored picture. The panel accepted both and answers `05 00 04 01 01`, so look at bytes 2 and 3 to tell which message an answer belongs to. **Seen**
+
+Reported: 1 enters with a cleared panel, 0 leaves and goes back to the stored program.
+
 ## Stored pictures
 
 **Seen** for a GIF in slot 0, reported for the rest: PNG is type `02 00`, GIF type `03 00`, in blocks of up to 12288 bytes. Each has a 15-byte header: the nine bytes above with the full file length, then its CRC32, `00` (PNG) or `02` (GIF), and the slot. The panel answers each block before the next is sent; the last answer to a GIF is `05 00 03 00 03`.
@@ -34,7 +42,6 @@ The panel answers `05 00 00 00 01`. Sending took 18 ms and the answer came 76 ms
 
 ## To find out
 
-- Why the panel flickered between pictures when live ones were sent right after a GIF. Perhaps it needs drawing mode first (`05 00 04 01 mode`, reported: 1 clears, 3 keeps what is shown, 2 leaves and keeps, 0 leaves and goes back to the stored program).
 - Whether a live picture stays when the connection drops, and how long.
 - Whether a GIF in slot 0 is kept in flash. Every cover written to flash would wear it.
 - The frame rate through a Bluetooth proxy.

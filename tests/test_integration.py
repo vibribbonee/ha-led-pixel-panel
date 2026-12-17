@@ -1,8 +1,9 @@
 """The whole integration, with a made-up panel in place of Bluetooth."""
 import asyncio
 from io import BytesIO
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from bleak.exc import BleakError
 from PIL import Image
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -29,54 +30,79 @@ def gif():
 
 
 class FakePanel:
-    """Remembers what it was told, as the real one would show it."""
+    """Understands the bytes it is sent and answers like the real one."""
+
+    mtu_size = 247
 
     def __init__(self):
         self.reachable, self.links, self.on, self.brightness = True, 0, None, None
         self.content, self.history, self.lost, self.refuse = None, [], None, 0
+        self.drawing, self.overpainted, self.answer, self.received = False, False, None, b""
+        out = Mock(properties=["write", "write-without-response"])
+        self.services = Mock(get_characteristic=lambda _uuid: out)
 
-    async def open(self, _hass, _address, _name, lost):
+    async def connect(self, _client, _device, _name, lost, **_options):
         if not self.reachable:
-            raise panel_module.PanelError("The panel is out of reach")
+            raise BleakError("out of reach")
         self.links += 1
-        self.lost = lost
+        self.received = b""
+        self.lost = lambda: lost(self)
         return self
 
-    async def close(self):
+    async def disconnect(self):
         self.lost = None
-        if self.content and self.content[0] == "live":
-            self.content = None
+        self.drawing = False
 
-    async def hello(self):
-        return (32, 32)
+    async def start_notify(self, _uuid, answer):
+        self.answer = lambda *data: answer(None, bytearray(data))
 
-    async def write(self, message):
-        if message[2:4] == b"\x07\x01":
+    async def write_gatt_char(self, _out, data, response):
+        assert len(data) <= self.mtu_size - 3 and not response
+        self.received += data
+        while len(self.received) >= 2 and len(self.received) >= (size := int.from_bytes(self.received[:2], "little")):
+            message, self.received = self.received[:size], self.received[size:]
+            self._handle(message)
+
+    def _handle(self, message):
+        kind = message[2:4]
+        if kind == b"\x01\x80":
+            return self.answer(0x0C, 0, 1, 0x80, 0x81, 0, 0, 0, 0, 1, 0, 1)
+        if kind in (b"\x00\x00", b"\x02\x00", b"\x03\x00"):
+            if self.refuse:
+                self.refuse -= 1
+                return self.answer(5, 0, *kind, 0)
+            if kind[0] == 0:
+                # As seen on a real panel: a stored GIF keeps playing over live pictures.
+                self.overpainted |= not self.drawing
+                self.content = ("live", message[9:12])
+            else:
+                assert not self.drawing
+                self.content = ("gif" if kind[0] == 3 else "png", None)
+            self.history.append(self.content)
+            return self.answer(5, 0, *kind, 1 if kind[0] == 0 else 3)
+        if kind == b"\x04\x01":
+            self.drawing = message[4] in (1, 3)
+        elif kind == b"\x07\x01":
             self.on = bool(message[4])
-        elif message[2:4] == b"\x04\x80":
+            self.history.append(("power", self.on))
+        elif kind == b"\x04\x80":
             self.brightness = message[4]
-        self.history.append(("command", message))
-
-    async def send(self, blocks):
-        if self.refuse:
-            self.refuse -= 1
-            raise panel_module.PanelRefused("The panel refused this picture")
-        kind = {0: "live", 2: "png", 3: "gif"}[blocks[0][2]]
-        self.content = (kind, blocks[0][9:12] if kind == "live" else None)
-        self.history.append(self.content)
+        self.answer(5, 0, *kind, 1)
 
 
 @pytest.fixture
 def device():
     fake = FakePanel()
     with (
-        patch.object(panel_module.Link, "open", fake.open),
+        patch.object(panel_module, "establish_connection", fake.connect),
+        patch.object(panel_module.bluetooth, "async_ble_device_from_address", return_value=Mock()),
         patch.object(panel_module.bluetooth, "async_register_callback", return_value=lambda: None),
         patch.object(panel_module, "RETRY", (0.02,)),
         patch.object(panel_module, "LINGER", 0.05),
         patch.object(sources, "GONE_AFTER", 0.02),
     ):
         yield fake
+    assert not fake.overpainted
 
 
 @pytest.fixture
@@ -136,7 +162,7 @@ async def test_shows_the_cover_before_lighting_up(hass, device, cover):
     cover[COVER] = png("red")
     hass.states.async_set(COVER, "1")
     await until(lambda: device.on)
-    assert [h[0] for h in device.history] == ["live", "command"]
+    assert device.history == [("live", b"\xff\0\0"), ("power", True)]
 
 
 async def test_comes_back_after_a_lost_connection_and_a_refusal(hass, device, cover):
@@ -194,6 +220,15 @@ async def test_players_and_order(hass, device, cover):
         await until(lambda: device.content == ("live", b"\0\0\xff"))
         hass.states.async_set(player, "paused", {"entity_picture": "/a"})
         await until(lambda: device.on is False)
+
+
+async def test_from_a_gif_to_a_still_cover_and_back(hass, device, cover):
+    await setup(hass)
+    for number, (file, shown) in enumerate([(gif(), "gif"), (png("red"), "live"), (gif(), "gif"), (png("red"), "live")]):
+        cover[COVER] = file
+        hass.states.async_set(COVER, str(number))
+        await until(lambda: device.content and device.content[0] == shown)
+        assert device.drawing is (shown == "live")
 
 
 async def test_off_stays_off_and_brightness(hass, device, cover):

@@ -44,6 +44,7 @@ class Link:
         if out is None:
             raise PanelError("This device is not an iPixel Color panel")
         self._out = out
+        self._drawing = False
         self._confirmed = "write-without-response" not in out.properties
 
     @classmethod
@@ -84,12 +85,36 @@ class Link:
                 pass
         return protocol.size(answer)
 
-    async def send(self, blocks: list[bytes]) -> None:
+    async def show_live(self, rgb: bytes) -> None:
+        if not self._drawing:
+            await self.write(protocol.drawing(True))
+            self._drawing = True
+        await self._send(protocol.live(rgb))
+
+    async def store(self, gif: bytes) -> None:
+        await self.stop_drawing()
+        await self._send(protocol.stored(gif, gif=True))
+
+    async def stop_drawing(self) -> None:
+        if self._drawing:
+            await self.write(protocol.drawing(False))
+            self._drawing = False
+
+    async def show_own_program(self) -> None:
+        await self.write(protocol.own_program())
+        self._drawing = False
+
+    async def power(self, on: bool) -> None:
+        await self.write(protocol.power(on))
+        if not on:
+            self._drawing = False  # it may start its own program when it lights up again
+
+    async def _send(self, blocks: list[bytes]) -> None:
         for block in blocks:
             self._forget_answers()
             await self.write(block)
             async with asyncio.timeout(ANSWER_TIMEOUT):
-                while (status := protocol.status(await self._answers.get())) is None:
+                while (status := protocol.status(await self._answers.get(), block)) is None:
                     pass
             if status == 2:
                 raise PanelRefused("The panel has no space for this picture")
@@ -241,27 +266,28 @@ class Panel:
         link = self._link
         for what, value in self._todo().items():
             if what == "power":
-                await link.write(protocol.power(bool(value)))
+                await link.power(bool(value))
             elif what == "brightness":
                 await link.write(protocol.brightness(int(value)))  # type: ignore[call-overload]
             elif isinstance(value, Picture):
                 try:
-                    await link.send(await self._blocks(value))
+                    await self._show(link, value)
                 except PanelRefused as err:
                     if not value.animated:
                         raise
                     _LOGGER.warning("%s: %s. Showing only its first frame", self.name, err)
-                    await link.send(protocol.live(value.frames[0][0]))
+                    await link.show_live(value.frames[0][0])
             else:
-                await link.write(protocol.own_program())
+                await link.show_own_program()
             if what == "power" and not value:
                 self._applied.pop("content", None)  # its program may be back when it lights up again
             self._applied[what] = value
 
-    async def _blocks(self, picture: Picture) -> list[bytes]:
+    async def _show(self, link: Link, picture: Picture) -> None:
         if picture.animated and self._animation == ANIMATION_UPLOAD:
-            return protocol.stored(await self._hass.async_add_executor_job(picture.gif), gif=True)
-        return protocol.live(picture.frames[0][0])
+            await link.store(await self._hass.async_add_executor_job(picture.gif))
+        else:
+            await link.show_live(picture.frames[0][0])
 
     async def _play(self, picture: Picture) -> None:
         """By the clock, so a slow connection leaves frames out instead of slowing down."""
@@ -273,7 +299,7 @@ class Panel:
                 at -= picture.frames[index][1]
                 index += 1
             if index != last:
-                await link.send(protocol.live(picture.frames[index][0]))
+                await link.show_live(picture.frames[index][0])
                 last = index
             else:
                 await self._wait(max(0.01, picture.frames[index][1] - at))

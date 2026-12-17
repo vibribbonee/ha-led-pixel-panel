@@ -46,8 +46,13 @@ def power(on: bool) -> bytes:
     return bytes((5, 0, 7, 1, on))
 
 
+def drawing(on: bool) -> bytes:
+    """Without this, a stored GIF keeps playing over live pictures. What is shown stays, both ways."""
+    return bytes((5, 0, 4, 1, 3 if on else 2))
+
+
 def own_program() -> bytes:
-    """Back to what is stored on the panel."""
+    """Out of drawing, and back to what is stored on the panel."""
     return bytes((5, 0, 4, 1, 0))
 
 
@@ -60,9 +65,9 @@ def is_hello(answer: bytes) -> bool:
     return len(answer) > 5 and answer[2:4] == b"\x01\x80"
 
 
-def status(answer: bytes) -> int | None:
-    """How a picture block went: 0 refused, 1 go on, 2 no space, 3 complete. None for any other answer."""
-    return answer[4] if len(answer) == 5 and answer[0] == 5 else None
+def status(answer: bytes, block: bytes) -> int | None:
+    """How this block went: 0 refused, 1 go on, 2 no space, 3 complete. None if it answers something else."""
+    return answer[4] if len(answer) == 5 and answer[0] == 5 and answer[2:4] == block[2:4] else None
 
 
 def _blocks(data: bytes):

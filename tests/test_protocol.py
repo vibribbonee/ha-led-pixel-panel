@@ -22,9 +22,11 @@ def test_stored_blocks():
 
 def test_answers_seen_on_a_real_panel():
     hello = bytes.fromhex("0c0001808100000000010001")
-    assert protocol.size(hello) == (32, 32) and protocol.status(hello) is None
-    assert protocol.status(bytes.fromhex("0500000001")) == 1
-    assert protocol.status(bytes.fromhex("0500030003")) == 3
+    live, gif = protocol.live(bytes(3072))[0], protocol.stored(b"GIF", gif=True)[0]
+    assert protocol.size(hello) == (32, 32) and protocol.status(hello, live) is None
+    assert protocol.status(bytes.fromhex("0500000001"), live) == 1
+    assert protocol.status(bytes.fromhex("0500030003"), gif) == 3
+    assert protocol.status(bytes.fromhex("0500040101"), live) is None  # this one answers drawing()
 
 
 def _file(image, kind="PNG", **options):
