@@ -38,15 +38,21 @@ class Picture:
         return digest.hexdigest()
 
     def gif(self, scale: int = 1) -> bytes:
-        images = [self._image(rgb, scale) for rgb, _ in self.frames]
-        out = BytesIO()
-        # Every frame has its own colours, and none is merged with the one before it.
-        images = [i.quantize(256, dither=Image.Dither.NONE) for i in images]
-        images[0].save(
-            out, "GIF", save_all=True, append_images=images[1:], loop=0, disposal=1, optimize=False,
-            duration=[round(seconds * 1000) for _, seconds in self.frames],
-        )
-        return out.getvalue()
+        """Every frame whole, with its own colours.
+
+        Image libraries store only the part of a frame that changed. The panels cannot play
+        such frames: they show the first one and stop. So each frame is written as its own
+        picture and the pictures are put together here.
+        """
+        width, height = self.width * scale, self.height * scale
+        out = bytearray(b"GIF89a" + width.to_bytes(2, "little") + height.to_bytes(2, "little") + bytes((0, 0, 0)))
+        out += b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"  # play forever
+        for rgb, seconds in self.frames:
+            single = BytesIO()
+            self._image(rgb, scale).quantize(256, dither=Image.Dither.NONE).save(single, "GIF")
+            out += _frame(single.getvalue(), max(1, round(seconds * 100)))
+        out += b"\x3b"
+        return bytes(out)
 
     def preview(self, scale: int = 8) -> tuple[str, bytes]:
         """Content type and file, enlarged so that it stays sharp on a dashboard."""
@@ -136,3 +142,23 @@ def _stretched(frames: list[tuple[bytes, float]]) -> list[tuple[bytes, float]]:
         return frames
     table = [max(0, min(255, round((v - low) * gain))) for v in range(256)] * 3
     return [(image.point(table).tobytes(), seconds) for image, (_, seconds) in zip(images, frames)]
+
+
+def _frame(gif: bytes, centiseconds: int) -> bytes:
+    """The picture of a one-frame GIF, with its colours, as one frame of an animation."""
+    flags = gif[10]
+    colours = 3 << ((flags & 7) + 1) if flags & 0x80 else 0
+    at = 13
+    table, at = gif[at : at + colours], at + colours
+    while gif[at] == 0x21:  # extensions of the single picture are not needed
+        at += 2
+        while gif[at]:
+            at += gif[at] + 1
+        at += 1
+    if gif[at] != 0x2C:
+        raise ValueError("Not a GIF picture")
+    descriptor = bytearray(gif[at : at + 10])
+    if table:
+        descriptor[9] = 0x80 | (flags & 7)  # its colours travel with the frame
+    control = b"\x21\xf9\x04\x04" + centiseconds.to_bytes(2, "little") + b"\x00\x00"  # disposal 1: keep
+    return control + bytes(descriptor) + table + gif[at + 10 : gif.rindex(b"\x3b")]
