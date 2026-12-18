@@ -25,6 +25,8 @@ LINGER = 30
 RETRY = (2, 5, 15, 30, 60)
 MAX_WRITE = 509
 STEP = 0.05  # at least this many seconds between the pictures of a transition
+# Live pictures can still be queued on the way to the panel, which then turns an upload away.
+UPLOAD_PAUSE = 0.5
 
 
 class PanelError(Exception):
@@ -33,6 +35,10 @@ class PanelError(Exception):
 
 class PanelRefused(PanelError):
     """The panel answered, but does not take this picture."""
+
+
+class PanelFull(PanelRefused):
+    """Out of storage: trying again does not help."""
 
 
 class Link:
@@ -95,8 +101,20 @@ class Link:
         self.shown = rgb
 
     async def store(self, gif: bytes) -> None:
+        """Tries twice: right after live pictures, a panel can refuse an upload it takes a moment later."""
+        busy = self.drawing
         await self.stop_drawing()
-        await self._send(protocol.stored(gif, gif=True))
+        for attempt in range(2):
+            if busy or attempt:
+                await asyncio.sleep(UPLOAD_PAUSE * (attempt + 1))
+            try:
+                await self._send(protocol.stored(gif, gif=True))
+                return
+            except PanelFull:
+                raise
+            except PanelRefused:
+                if attempt:
+                    raise
 
     async def stop_drawing(self) -> None:
         if self.drawing:
@@ -123,9 +141,9 @@ class Link:
                 while (status := protocol.status(await self._answers.get(), block)) is None:
                     pass
             if status == 2:
-                raise PanelRefused("The panel has no space for this picture")
+                raise PanelFull("The panel has no space for this picture")
             if status not in (1, 3):
-                raise PanelRefused("The panel refused this picture")
+                raise PanelRefused(f"The panel refused this picture (answer {status})")
 
     def _forget_answers(self) -> None:
         while not self._answers.empty():

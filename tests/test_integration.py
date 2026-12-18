@@ -203,10 +203,19 @@ async def test_animated_covers(hass, device, cover):
     await until(lambda: {h[1] for h in device.history if h[0] == "live"} == {b"\xff\0\0", b"\0\xff\0", b"\0\0\xff"})
 
 
-async def test_a_refused_animation_shows_its_first_frame(hass, device, cover):
+async def test_an_upload_refused_once_is_tried_again(hass, device, cover):
     await setup(hass)
     cover[COVER] = gif()
     device.refuse = 1
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content == ("gif", None) and device.on)
+    assert device.links == 1
+
+
+async def test_a_refused_animation_shows_its_first_frame(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = gif()
+    device.refuse = 2
     hass.states.async_set(COVER, "1")
     await until(lambda: device.content == ("live", b"\xff\0\0") and device.on)
     assert device.links == 1
