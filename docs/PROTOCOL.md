@@ -26,7 +26,9 @@ The panel answers `05 00 00 00 01`. Sending took 18 ms and the answer came 76 ms
 
 ### Drawing mode
 
-Send `05 00 04 01 03` before the first live picture. Without it, a GIF stored on the panel keeps playing and paints over each live picture, which looks like flicker. **Seen**
+Send `05 00 04 01 01` before the first live picture. Without it, a GIF stored on the panel keeps playing and paints over each live picture, which looks like flicker. **Seen**
+
+`05 00 04 01 03` does the same without clearing the screen first, but a second ACT1026 with the same answer to the first message ignored it and kept showing its own screen between live pictures. `01` held on both. **Seen**
 
 `05 00 04 01 02` leaves the mode again and is what this integration sends before a stored picture. The panel accepted both and answers `05 00 04 01 01`, so look at bytes 2 and 3 to tell which message an answer belongs to. **Seen**
 

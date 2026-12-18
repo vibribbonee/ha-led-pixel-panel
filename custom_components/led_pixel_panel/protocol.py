@@ -47,8 +47,11 @@ def power(on: bool) -> bytes:
 
 
 def drawing(on: bool) -> bytes:
-    """Without this, a stored GIF keeps playing over live pictures. What is shown stays, both ways."""
-    return bytes((5, 0, 4, 1, 3 if on else 2))
+    """Without this, a stored GIF keeps playing over live pictures. On clears the screen; off keeps what is shown.
+
+    Some panels ignore the variant that keeps the screen (3) and let their own program paint over live pictures.
+    """
+    return bytes((5, 0, 4, 1, 1 if on else 2))
 
 
 def own_program() -> bytes:
