@@ -53,7 +53,9 @@ class Link:
         self._out = out
         self.drawing = False
         self.shown: bytes | None = None  # the live picture that is on the panel
-        self._confirmed = "write-without-response" not in out.properties
+        # Confirmed writes when the panel takes them: a Bluetooth proxy on a weak link drops
+        # unconfirmed ones, and the panel then gets a scrambled picture.
+        self._confirmed = "write" in out.properties or "write-without-response" not in out.properties
 
     @classmethod
     async def open(cls, hass: HomeAssistant, address: str, name: str, lost: Callable[[], None]) -> Link:

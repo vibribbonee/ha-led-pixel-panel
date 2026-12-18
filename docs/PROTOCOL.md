@@ -7,6 +7,7 @@
 - Advertises as `LED_BLE_` plus eight hex digits. **Seen**
 - One connection at a time: while the phone app is connected, nothing else can be. **Reported**
 - Write to `0000fa02-…`, answers arrive as notifications on `0000fa03-…`. **Seen**
+- `0000fa02-…` takes both confirmed writes and writes without response. Through a Bluetooth proxy on a weak link, writes without response can get lost, and the panel then shows a scrambled picture or answers `0`. Confirmed writes avoid that. **Seen**
 - The app agrees an MTU of 517 and writes 509 bytes at a time. **Seen**
 - The answer to the device query has the type in byte 4: `81` is 32x32. **Seen**
 

@@ -58,7 +58,7 @@ class FakePanel:
         self.answer = lambda *data: answer(None, bytearray(data))
 
     async def write_gatt_char(self, _out, data, response):
-        assert len(data) <= self.mtu_size - 3 and not response
+        assert len(data) <= self.mtu_size - 3 and response
         self.received += data
         while len(self.received) >= 2 and len(self.received) >= (size := int.from_bytes(self.received[:2], "little")):
             message, self.received = self.received[:size], self.received[size:]
