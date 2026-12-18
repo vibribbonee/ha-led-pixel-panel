@@ -174,7 +174,7 @@ async def test_shows_the_cover_before_lighting_up(hass, device, cover):
 async def test_comes_back_after_a_lost_connection_and_a_refusal(hass, device, cover):
     await setup(hass)
     cover[COVER] = png("red")
-    device.refuse = 1
+    device.refuse = 2  # refused again after the retry
     hass.states.async_set(COVER, "1")
     await until(lambda: device.content and device.on)
     assert device.links == 2
@@ -215,10 +215,19 @@ async def test_an_upload_refused_once_is_tried_again(hass, device, cover):
     assert not device.confirmed[0] and device.confirmed[-1]  # confirmed writes after the refusal
 
 
+async def test_a_scrambled_still_is_sent_again_and_writes_stay_confirmed(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = png("red")
+    device.refuse = 1
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content == ("live", b"\xff\0\0") and device.on)
+    assert device.links == 1 and device.confirmed[-1]
+
+
 async def test_a_refused_animation_shows_its_first_frame(hass, device, cover):
     await setup(hass)
     cover[COVER] = gif()
-    device.refuse = 2
+    device.refuse = 3  # sent again once, then a second attempt
     hass.states.async_set(COVER, "1")
     await until(lambda: device.content == ("live", b"\xff\0\0") and device.on)
     assert device.links == 1

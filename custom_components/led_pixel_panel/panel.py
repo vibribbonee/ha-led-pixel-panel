@@ -44,7 +44,11 @@ class PanelFull(PanelRefused):
 class Link:
     """One connection."""
 
-    def __init__(self, client: BleakClient, answers: asyncio.Queue[bytes]) -> None:
+    # Panels that got scrambled data: they keep getting confirmed writes, also after a reconnect.
+    careful: set[str] = set()
+
+    def __init__(self, client: BleakClient, answers: asyncio.Queue[bytes], address: str = "") -> None:
+        self._address = address
         self._client = client
         self._answers = answers
         out = client.services.get_characteristic(protocol.WRITE)
@@ -53,8 +57,9 @@ class Link:
         self._out = out
         self.drawing = False
         self.shown: bytes | None = None  # the live picture that is on the panel
-        self._confirmed = "write-without-response" not in out.properties
         self._can_confirm = "write" in out.properties
+        self._confirmed = "write-without-response" not in out.properties or (
+            self._can_confirm and address in Link.careful)
 
     @classmethod
     async def open(cls, hass: HomeAssistant, address: str, name: str, lost: Callable[[], None]) -> Link:
@@ -67,7 +72,7 @@ class Link:
             ble_device_callback=lambda: bluetooth.async_ble_device_from_address(hass, address, connectable=True) or device,
         )
         try:
-            link = cls(client, answers)
+            link = cls(client, answers, address)
             await client.start_notify(protocol.NOTIFY, lambda _c, data: answers.put_nowait(bytes(data)))
         except BaseException:
             await client.disconnect()
@@ -136,20 +141,26 @@ class Link:
 
     async def _send(self, blocks: list[bytes]) -> None:
         for block in blocks:
-            self._forget_answers()
-            await self.write(block)
-            async with asyncio.timeout(ANSWER_TIMEOUT):
-                while (status := protocol.status(await self._answers.get(), block)) is None:
-                    pass
+            status = await self._deliver(block)
             if status == 0 and self._can_confirm and not self._confirmed:
                 # Scrambled on the way, as a Bluetooth proxy on a weak link can do with writes
-                # that are not confirmed. Slower confirmed writes from now on, on this connection.
+                # that are not confirmed. Slower confirmed writes from now on, and this block again.
                 _LOGGER.info("Parts of a picture got lost on the way. Waiting for each part to arrive from now on")
                 self._confirmed = True
+                Link.careful.add(self._address)
+                status = await self._deliver(block)
             if status == 2:
                 raise PanelFull("The panel has no space for this picture")
             if status not in (1, 3):
                 raise PanelRefused(f"The panel refused this picture (answer {status})")
+
+    async def _deliver(self, block: bytes) -> int:
+        self._forget_answers()
+        await self.write(block)
+        async with asyncio.timeout(ANSWER_TIMEOUT):
+            while (status := protocol.status(await self._answers.get(), block)) is None:
+                pass
+        return status
 
     def _forget_answers(self) -> None:
         while not self._answers.empty():
