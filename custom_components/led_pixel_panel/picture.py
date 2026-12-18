@@ -130,8 +130,8 @@ def _stretched(frames: list[tuple[bytes, float]]) -> list[tuple[bytes, float]]:
 
     low, high = min(first(range(256)), 64), first(range(255, -1, -1))
     gain = min(255 / max(high - low, 1), MAX_GAIN)
-    # With the gain limited, cutting off the dark end could leave nothing: then keep black where it was.
-    low = max(0, min(low, round(high - 255 / gain)))
+    # The brightest part never gets darker. Otherwise one flat colour, all of it "darkest", would turn black.
+    low = max(0, min(low, int(high * (1 - 1 / gain))))
     if low == 0 and gain <= 1:
         return frames
     table = [max(0, min(255, round((v - low) * gain))) for v in range(256)] * 3

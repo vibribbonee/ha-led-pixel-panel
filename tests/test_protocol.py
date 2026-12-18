@@ -71,6 +71,6 @@ def test_scaling_and_auto_contrast():
     dull.paste((140, 100, 120), (0, 0, 32, 64))
     flat = prepare(_file(dull), 32, 32, scaling="pixel").frames[0][0]
     bright = prepare(_file(dull), 32, 32, scaling="pixel", auto_contrast=True).frames[0][0]
-    assert max(bright) - min(bright) > max(flat) - min(flat) and max(bright) > 240
+    assert max(bright) - min(bright) > max(flat) - min(flat)
     small = Image.new("RGB", (16, 16), (60, 60, 60))
     assert prepare(_file(small), 32, 32, auto_contrast=True).frames[0][0][:3] != b"\0\0\0"  # a flat picture is left alone
