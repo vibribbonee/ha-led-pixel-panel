@@ -38,6 +38,7 @@ class FakePanel:
     def __init__(self):
         self.reachable, self.links, self.on, self.brightness = True, 0, None, None
         self.content, self.history, self.lost, self.refuse = None, [], None, 0
+        self.confirmed = []
         self.drawing, self.overpainted, self.answer, self.received = False, False, None, b""
         out = Mock(properties=["write", "write-without-response"])
         self.services = Mock(get_characteristic=lambda _uuid: out)
@@ -58,7 +59,8 @@ class FakePanel:
         self.answer = lambda *data: answer(None, bytearray(data))
 
     async def write_gatt_char(self, _out, data, response):
-        assert len(data) <= self.mtu_size - 3 and response
+        assert len(data) <= self.mtu_size - 3
+        self.confirmed.append(response)
         self.received += data
         while len(self.received) >= 2 and len(self.received) >= (size := int.from_bytes(self.received[:2], "little")):
             message, self.received = self.received[:size], self.received[size:]
@@ -210,6 +212,7 @@ async def test_an_upload_refused_once_is_tried_again(hass, device, cover):
     hass.states.async_set(COVER, "1")
     await until(lambda: device.content == ("gif", None) and device.on)
     assert device.links == 1
+    assert not device.confirmed[0] and device.confirmed[-1]  # confirmed writes after the refusal
 
 
 async def test_a_refused_animation_shows_its_first_frame(hass, device, cover):

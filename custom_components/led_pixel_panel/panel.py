@@ -53,9 +53,8 @@ class Link:
         self._out = out
         self.drawing = False
         self.shown: bytes | None = None  # the live picture that is on the panel
-        # Confirmed writes when the panel takes them: a Bluetooth proxy on a weak link drops
-        # unconfirmed ones, and the panel then gets a scrambled picture.
-        self._confirmed = "write" in out.properties or "write-without-response" not in out.properties
+        self._confirmed = "write-without-response" not in out.properties
+        self._can_confirm = "write" in out.properties
 
     @classmethod
     async def open(cls, hass: HomeAssistant, address: str, name: str, lost: Callable[[], None]) -> Link:
@@ -142,6 +141,11 @@ class Link:
             async with asyncio.timeout(ANSWER_TIMEOUT):
                 while (status := protocol.status(await self._answers.get(), block)) is None:
                     pass
+            if status == 0 and self._can_confirm and not self._confirmed:
+                # Scrambled on the way, as a Bluetooth proxy on a weak link can do with writes
+                # that are not confirmed. Slower confirmed writes from now on, on this connection.
+                _LOGGER.info("Parts of a picture got lost on the way. Waiting for each part to arrive from now on")
+                self._confirmed = True
             if status == 2:
                 raise PanelFull("The panel has no space for this picture")
             if status not in (1, 3):
