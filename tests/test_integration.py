@@ -39,6 +39,7 @@ class FakePanel:
         self.reachable, self.links, self.on, self.brightness = True, 0, None, None
         self.content, self.history, self.lost, self.refuse = None, [], None, 0
         self.confirmed = []
+        self.program_after_upload = False
         self.drawing, self.overpainted, self.answer, self.received = False, False, None, b""
         out = Mock(properties=["write", "write-without-response"])
         self.services = Mock(get_characteristic=lambda _uuid: out)
@@ -85,6 +86,7 @@ class FakePanel:
             return self.answer(5, 0, *kind, 1 if kind[0] == 0 else 3)
         if kind == b"\x04\x01":
             self.drawing = message[4] in (1, 3)
+            self.program_after_upload = message[4] == 0 and self.content == ("gif", None)
         elif kind == b"\x07\x01":
             if message[4] and not self.on and self.content and self.content[0] == "live":
                 self.content, self.drawing = None, False  # as seen on a real panel
@@ -515,3 +517,12 @@ async def test_waits_before_storing_black(hass, device, cover):
     hass.states.async_set(COVER, "1", {"is_active": False})  # keeps its picture, but the music stopped
     await until(lambda: device.on is False)
     assert ("gif", None) not in device.history
+
+
+
+async def test_plays_what_it_stored(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = gif()
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content == ("gif", None) and device.on)
+    assert device.program_after_upload

@@ -118,6 +118,9 @@ class Link:
                 await asyncio.sleep(UPLOAD_PAUSE * (attempt + 1))
             try:
                 await self._send(protocol.stored(gif, gif=True))
+                # Some panels keep showing the last live picture over what was just stored. Play it.
+                await self.write(protocol.own_program())
+                self._not_drawing()
                 return
             except PanelFull:
                 raise
