@@ -15,3 +15,15 @@ def test_every_frame_of_an_animation_is_whole():
     assert [s[1] for s in seen] == [100, 100, 250]
     assert seen[1][2] == (255, 255, 255) and seen[2][2] == (9, 9, 9)
     assert gif.info["loop"] == 0
+
+
+def test_rows_stay_in_order():
+    # Read as a normal GIF, an interlaced one shows its rows in four squashed bands.
+    from io import BytesIO
+    from PIL import Image
+    from custom_components.led_pixel_panel.picture import Picture
+    rows = b"".join(bytes([row * 8, 0, 0]) * 32 for row in range(32))
+    data = Picture(32, 32, [(rows, 0.1), (rows[::-1], 0.1)]).gif()
+    gif = Image.open(BytesIO(data))
+    assert [gif.convert("RGB").getpixel((0, y))[0] for y in range(32)] == [y * 8 for y in range(32)]
+    assert all(not data[at + 9] & 0x40 for at in range(len(data) - 10) if data[at] == 0x2C and data[at + 5:at + 9] == bytes((32, 0, 32, 0)))

@@ -49,7 +49,7 @@ class Picture:
         out += b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"  # play forever
         for rgb, seconds in self.frames:
             single = BytesIO()
-            self._image(rgb, scale).quantize(256, dither=Image.Dither.NONE).save(single, "GIF")
+            self._image(rgb, scale).quantize(256, dither=Image.Dither.NONE).save(single, "GIF", interlace=False)
             out += _frame(single.getvalue(), max(1, round(seconds * 100)))
         out += b"\x3b"
         return bytes(out)
@@ -159,6 +159,6 @@ def _frame(gif: bytes, centiseconds: int) -> bytes:
         raise ValueError("Not a GIF picture")
     descriptor = bytearray(gif[at : at + 10])
     if table:
-        descriptor[9] = 0x80 | (flags & 7)  # its colours travel with the frame
+        descriptor[9] = (descriptor[9] & 0x40) | 0x80 | (flags & 7)  # its colours travel with the frame
     control = b"\x21\xf9\x04\x04" + centiseconds.to_bytes(2, "little") + b"\x00\x00"  # disposal 1: keep
     return control + bytes(descriptor) + table + gif[at + 10 : gif.rindex(b"\x3b")]
