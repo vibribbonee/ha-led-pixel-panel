@@ -34,7 +34,7 @@ Send `05 00 04 01 01` before the first live picture. Without it, a GIF stored on
 
 `05 00 04 01 02` leaves the mode again and is what this integration sends before a stored picture. The panel accepted both and answers `05 00 04 01 01`, so look at bytes 2 and 3 to tell which message an answer belongs to. **Seen**
 
-Reported: 1 enters with a cleared panel, 0 leaves and goes back to the stored program. **Seen:** after an upload, one panel kept showing the last live picture over the new GIF until it got `0`, so the integration sends `0` after every upload.
+Reported: 1 enters with a cleared panel, 0 leaves and goes back to the stored program. **Seen:** after `02`, one panel sometimes kept showing the last live picture over a GIF uploaded next. `00` after the upload made it play the GIF only once, so the integration sends `00` before an upload instead.
 
 Send a live picture again after switching the panel on. One that was sent while it was off is not shown, and the screen stays black. **Seen**
 

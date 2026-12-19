@@ -39,7 +39,7 @@ class FakePanel:
         self.reachable, self.links, self.on, self.brightness = True, 0, None, None
         self.content, self.history, self.lost, self.refuse = None, [], None, 0
         self.confirmed = []
-        self.program_after_upload = False
+        self.modes = []
         self.drawing, self.overpainted, self.answer, self.received = False, False, None, b""
         out = Mock(properties=["write", "write-without-response"])
         self.services = Mock(get_characteristic=lambda _uuid: out)
@@ -86,7 +86,7 @@ class FakePanel:
             return self.answer(5, 0, *kind, 1 if kind[0] == 0 else 3)
         if kind == b"\x04\x01":
             self.drawing = message[4] in (1, 3)
-            self.program_after_upload = message[4] == 0 and self.content == ("gif", None)
+            self.modes.append(message[4])
         elif kind == b"\x07\x01":
             if message[4] and not self.on and self.content and self.content[0] == "live":
                 self.content, self.drawing = None, False  # as seen on a real panel
@@ -520,9 +520,13 @@ async def test_waits_before_storing_black(hass, device, cover):
 
 
 
-async def test_plays_what_it_stored(hass, device, cover):
+async def test_leaves_live_pictures_for_the_stored_program_before_an_upload(hass, device, cover):
     await setup(hass)
-    cover[COVER] = gif()
+    cover[COVER] = png("red")
     hass.states.async_set(COVER, "1")
-    await until(lambda: device.content == ("gif", None) and device.on)
-    assert device.program_after_upload
+    await until(lambda: device.on and device.content == ("live", b"\xff\0\0"))
+    device.modes = []
+    cover[COVER] = gif()
+    hass.states.async_set(COVER, "2")
+    await until(lambda: device.content == ("gif", None))
+    assert device.modes == [0]  # not 2, which some panels answer by keeping the live picture

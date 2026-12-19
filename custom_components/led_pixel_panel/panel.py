@@ -112,15 +112,16 @@ class Link:
     async def store(self, gif: bytes) -> None:
         """Tries twice: right after live pictures, a panel can refuse an upload it takes a moment later."""
         busy = self.drawing
-        await self.stop_drawing()
+        if busy:
+            # Back to what is stored, not "keep the picture": some panels then keep showing the last live
+            # picture over the new upload. Its previous picture shows while the upload is on its way.
+            await self.write(protocol.own_program())
+            self._not_drawing()
         for attempt in range(2):
             if busy or attempt:
                 await asyncio.sleep(UPLOAD_PAUSE * (attempt + 1))
             try:
                 await self._send(protocol.stored(gif, gif=True))
-                # Some panels keep showing the last live picture over what was just stored. Play it.
-                await self.write(protocol.own_program())
-                self._not_drawing()
                 return
             except PanelFull:
                 raise
