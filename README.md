@@ -10,6 +10,7 @@ Home Assistant integration for Bluetooth LED panels that normally use the iPixel
 - **Shows art:** pictures and GIFs that you choose or upload, one after the other. All day, or only while a schedule is on, and at its own brightness if you like.
 - **Shows one picture** on request, for a while or until the next cover.
 - **Comfortable brightness:** follows a light sensor if you choose one. The slider and **Brightness adjustment** make it lighter or darker than that, in percent, so +50% is half again as bright by day and by night.
+- **Dark means dark:** when nothing is shown, the panel turns off and keeps a black picture in its storage, so it also starts dark after a power cut instead of showing its own screen. It writes that black picture only when something else was stored.
 - **Sharp on 32x32:** choose how pictures are scaled (Sharp, Smooth or Pixel), and turn on **Auto contrast** for dull covers.
 - Fades, slides or dissolves from one picture to the next.
 - When there is nothing to show, the LEDs turn off. Or it keeps the last picture, or goes back to what is stored on the panel.

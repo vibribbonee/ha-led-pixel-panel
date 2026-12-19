@@ -24,6 +24,7 @@ ANSWER_TIMEOUT = 8
 LINGER = 30
 RETRY = (2, 5, 15, 30, 60)
 MAX_WRITE = 509
+BLANK, PICTURE = "blank", "picture"
 STEP = 0.05  # at least this many seconds between the pictures of a transition
 # Live pictures can still be queued on the way to the panel, which then turns an upload away.
 UPLOAD_PAUSE = 0.5
@@ -185,6 +186,9 @@ class Panel:
         self.allowed = True
         self.error: str | None = None
         self._was_used = False
+        # What the panel shows when it starts: BLANK, PICTURE (an uploaded animation) or None (not known).
+        self.stored: str | None = None
+        self.on_stored: Callable[[str], None] = lambda _value: None
         self._link: Link | None = None
         self._applied: dict[str, object] = {}
         self._wake = asyncio.Event()
@@ -237,6 +241,9 @@ class Panel:
             return wanted  # leave the panel alone until there is a reason not to
         dark = not self.on or (self.picture is None and self._idle == IDLE_DARK)
         if dark:
+            if self._idle == IDLE_DARK and self.stored != BLANK:
+                # Stored black, so that the panel also starts dark when it gets power again.
+                wanted["stored"] = BLANK
             wanted["power"] = False
             return wanted
         level = self.brightness if self.dimmed is None else self.dimmed
@@ -331,6 +338,12 @@ class Panel:
                     await link.show_live(shown.frames[0][0])
             elif what == "brightness":
                 await link.write(protocol.brightness(int(value)))  # type: ignore[call-overload]
+            elif what == "stored":
+                black = Picture(self.width, self.height, [(bytes(self.width * self.height * 3), 1.0)])
+                if link.drawing:
+                    await self._change_to(link, black.frames[0][0])  # still fades out
+                await link.store(await self._hass.async_add_executor_job(black.gif))
+                self._stored(BLANK)
             elif isinstance(value, Picture):
                 try:
                     await self._show(link, value)
@@ -354,8 +367,14 @@ class Panel:
             if link.drawing:
                 await self._change_to(link, picture.frames[0][0])
             await link.store(gif)
+            self._stored(PICTURE)
         else:
             await self._change_to(link, picture.frames[0][0])
+
+    def _stored(self, what: str) -> None:
+        if self.stored != what:
+            self.stored = what
+            self.on_stored(what)
 
     async def _change_to(self, link: Link, rgb: bytes) -> None:
         """By the clock: a slow connection gives fewer steps, not a longer change."""

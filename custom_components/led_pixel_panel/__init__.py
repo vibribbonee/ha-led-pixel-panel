@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 
 from .const import (
     CONF_ANIMATION, CONF_HEIGHT, CONF_IDLE, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS,
@@ -33,6 +34,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
         hass, entry.data[CONF_ADDRESS], entry.title, entry.data[CONF_WIDTH], entry.data[CONF_HEIGHT], o[CONF_ANIMATION], o[CONF_IDLE],
         o[CONF_TRANSITION], o[CONF_TRANSITION_SECONDS],
     )
+    # What the panel keeps in its storage, so that a panel that already starts black is not written to again.
+    store: Store[dict[str, str]] = Store(hass, 1, f"led_pixel_panel.{entry.entry_id}")
+    panel.stored = ((await store.async_load()) or {}).get("stored")
+    panel.on_stored = lambda value: store.async_delay_save(lambda: {"stored": value}, 1)
     pictures = Pictures(hass, panel, o)
     entry.runtime_data = Data(panel, pictures, AutoBrightness(hass, panel, o))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

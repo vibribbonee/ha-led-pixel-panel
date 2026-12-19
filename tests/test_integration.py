@@ -441,7 +441,19 @@ async def test_fades_between_covers_and_to_dark(hass, device, cover):
     device.history.clear()
     hass.states.async_set(COVER, "unavailable")
     await until(lambda: device.on is False)
-    assert device.history[-2:] == [("live", b"\0\0\0"), ("power", False)]
+    # Stored black as well, so that it also starts dark when it gets power again.
+    assert device.history[-3:] == [("live", b"\0\0\0"), ("gif", None), ("power", False)]
+
+
+async def test_stores_black_only_once(hass, device, cover):
+    await setup(hass)
+    for _ in range(2):
+        cover[COVER] = png("red")
+        hass.states.async_set(COVER, "1")
+        await until(lambda: device.on and device.content == ("live", b"\xff\0\0"))
+        hass.states.async_set(COVER, "unavailable")
+        await until(lambda: device.on is False)
+    assert device.history.count(("gif", None)) == 1
 
 
 async def test_a_newer_cover_cuts_a_fade_short(hass, device, cover):
