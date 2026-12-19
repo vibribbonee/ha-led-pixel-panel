@@ -530,3 +530,15 @@ async def test_leaves_live_pictures_for_the_stored_program_before_an_upload(hass
     hass.states.async_set(COVER, "2")
     await until(lambda: device.content == ("gif", None))
     assert device.modes == [0]  # not 2, which some panels answer by keeping the live picture
+
+
+
+async def test_a_lost_connection_does_not_upload_the_animation_again(hass, device, cover):
+    await setup(hass, animation="upload")
+    cover[COVER] = gif()
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.content == ("gif", None) and device.on)
+    uploads = device.history.count(("gif", None))
+    device.lost()
+    await asyncio.sleep(0.2)
+    assert device.history.count(("gif", None)) == uploads, device.history

@@ -305,7 +305,7 @@ class Panel:
                     failures = 0
                     self._report(None)
                 except (BleakError, TimeoutError, EOFError, PanelError) as err:
-                    self._applied.clear()
+                    self._forget()
                     await self._close()
                     self._report(str(err) or "The panel did not answer")
                     await self._wait(RETRY[min(failures, len(RETRY) - 1)])
@@ -343,12 +343,14 @@ class Panel:
 
     async def _apply(self) -> None:
         if self._link is None:
+            _LOGGER.debug("%s: connecting", self.name)
             self._link = await Link.open(self._hass, self.address, self.name, self._lost)
-            self._applied.clear()
+            self._forget()
             self.notify()
             await self._link.hello()
         link = self._link
         for what, value in self._todo().items():
+            _LOGGER.debug("%s: %s %s", self.name, what, _describe(value))
             if what == "power":
                 live = link.drawing
                 if not value and live:
@@ -435,9 +437,18 @@ class Panel:
     def _lost(self) -> None:
         if self._link is None:
             return
+        _LOGGER.debug("%s: connection lost", self.name)
         self._link = None
-        self._applied.clear()
+        self._forget()
         self._changed()
+
+    def _forget(self) -> None:
+        """After a lost connection. An uploaded animation stays on the panel and keeps playing: sending it
+        again would only interrupt it and wear the panel's memory. Live pictures do not stay."""
+        content = self._applied.get("content")
+        self._applied.clear()
+        if isinstance(content, Picture) and self._uploads(content):
+            self._applied["content"] = content
 
     async def _close(self) -> None:
         link, self._link = self._link, None
@@ -452,3 +463,9 @@ class Panel:
                 _LOGGER.info("%s: %s. Trying again", self.name, error.rstrip("."))
             self.error = error
             self.notify()
+
+
+def _describe(value: object) -> str:
+    if isinstance(value, Picture):
+        return f"picture of {len(value.frames)} frame(s)"
+    return repr(value)
