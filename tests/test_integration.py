@@ -428,6 +428,7 @@ async def test_schedule_and_modes(hass, device, cover, art):
 
 
 async def test_fades_between_covers_and_to_dark(hass, device, cover):
+    panel_module.BLANK_AFTER = 0
     await setup(hass, transition="fade", transition_seconds=0.3)
     cover[COVER] = png("red")
     hass.states.async_set(COVER, "1")
@@ -446,6 +447,7 @@ async def test_fades_between_covers_and_to_dark(hass, device, cover):
 
 
 async def test_stores_black_only_once(hass, device, cover):
+    panel_module.BLANK_AFTER = 0
     await setup(hass)
     for _ in range(2):
         cover[COVER] = png("red")
@@ -502,3 +504,14 @@ async def test_brightness_follows_the_room_with_an_offset(hass, device, cover, a
 async def test_no_offset_without_a_sensor(hass, device, cover):
     await setup(hass)
     assert hass.states.get("number.led_panel_brightness_adjustment") is None
+
+
+
+async def test_waits_before_storing_black(hass, device, cover):
+    await setup(hass)
+    cover[COVER] = png("red")
+    hass.states.async_set(COVER, "1")
+    await until(lambda: device.on and device.content == ("live", b"\xff\0\0"))
+    hass.states.async_set(COVER, "1", {"is_active": False})  # keeps its picture, but the music stopped
+    await until(lambda: device.on is False)
+    assert ("gif", None) not in device.history

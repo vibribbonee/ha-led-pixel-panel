@@ -25,6 +25,8 @@ LINGER = 30
 RETRY = (2, 5, 15, 30, 60)
 MAX_WRITE = 509
 BLANK, PICTURE = "blank", "picture"
+# Dark this long before black is stored: a pause, or a gap between songs, is no reason to write to the panel.
+BLANK_AFTER = 300
 STEP = 0.05  # at least this many seconds between the pictures of a transition
 # Live pictures can still be queued on the way to the panel, which then turns an upload away.
 UPLOAD_PAUSE = 0.5
@@ -189,6 +191,8 @@ class Panel:
         # What the panel shows when it starts: BLANK, PICTURE (an uploaded animation) or None (not known).
         self.stored: str | None = None
         self.on_stored: Callable[[str], None] = lambda _value: None
+        self._dark_since: float | None = None
+        self._blank_timer: asyncio.TimerHandle | None = None
         self._link: Link | None = None
         self._applied: dict[str, object] = {}
         self._wake = asyncio.Event()
@@ -241,11 +245,12 @@ class Panel:
             return wanted  # leave the panel alone until there is a reason not to
         dark = not self.on or (self.picture is None and self._idle == IDLE_DARK)
         if dark:
-            if self._idle == IDLE_DARK and self.stored != BLANK:
+            if self._idle == IDLE_DARK and self.stored != BLANK and self._dark_for() >= BLANK_AFTER:
                 # Stored black, so that the panel also starts dark when it gets power again.
                 wanted["stored"] = BLANK
             wanted["power"] = False
             return wanted
+        self._not_dark()
         level = self.brightness if self.dimmed is None else self.dimmed
         if self.automatic and self.brightness is not None and self.dimmed is not None:
             level = max(1, round(self.brightness * self.dimmed / 100))
@@ -259,6 +264,18 @@ class Panel:
             wanted["content"] = IDLE_PROGRAM
         wanted["power"] = True
         return wanted
+
+    def _dark_for(self) -> float:
+        if self._dark_since is None:
+            self._dark_since = monotonic()
+            self._blank_timer = self._hass.loop.call_later(BLANK_AFTER, self._wake.set)
+        return monotonic() - self._dark_since
+
+    def _not_dark(self) -> None:
+        self._dark_since = None
+        if self._blank_timer is not None:
+            self._blank_timer.cancel()
+            self._blank_timer = None
 
     def _todo(self) -> dict[str, object]:
         return {k: v for k, v in self._wanted().items() if self._applied.get(k) != v}
@@ -291,6 +308,7 @@ class Panel:
                     failures += 1
         finally:
             stop()
+            self._not_dark()
             await self._close()
 
     async def _rest(self) -> None:

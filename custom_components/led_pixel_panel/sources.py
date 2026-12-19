@@ -35,7 +35,8 @@ def active(state: State | None) -> bool:
         return False
     if state.domain == media_player.DOMAIN:
         return state.state == media_player.MediaPlayerState.PLAYING and bool(state.attributes.get("entity_picture"))
-    return True
+    # Some image entities keep their last picture after the music stops, and say so.
+    return state.attributes.get("is_active") is not False
 
 
 def _look(state: State) -> tuple:
