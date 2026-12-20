@@ -542,3 +542,17 @@ async def test_a_lost_connection_does_not_upload_the_animation_again(hass, devic
     device.lost()
     await asyncio.sleep(0.2)
     assert device.history.count(("gif", None)) == uploads, device.history
+
+
+async def test_deleting_the_panel_leaves_no_file_behind(hass, device, cover, hass_storage):
+    entry = MockConfigEntry(domain=DOMAIN, title="LED panel", unique_id=ADDRESS,
+                            data={"address": ADDRESS, "width": 32, "height": 32}, options={"follow": [COVER]})
+    key = f"led_pixel_panel.{entry.entry_id}"
+    hass_storage[key] = {"version": 1, "minor_version": 1, "key": key, "data": {"stored": "blank"}}
+    hass.config.components.add("bluetooth_adapters")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert key not in hass_storage

@@ -49,3 +49,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: PanelEntry) -> None:
+    """A deleted panel leaves no file behind."""
+    await Store(hass, 1, f"led_pixel_panel.{entry.entry_id}").async_remove()
