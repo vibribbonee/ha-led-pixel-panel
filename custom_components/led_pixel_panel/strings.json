@@ -10,12 +10,12 @@
       }
     },
     "error": {
-      "cannot_connect": "The panel did not answer. Disconnect it in the phone app, and make sure it is near a Bluetooth adapter or proxy."
+      "cannot_connect": "The panel didn't answer. Disconnect it in the phone app and keep it near a Bluetooth adapter or proxy."
     },
     "abort": {
       "already_configured": "This panel is already set up.",
       "already_in_progress": "This panel is already being set up.",
-      "no_devices_found": "No panel found. Disconnect it in the phone app, and make sure it is on and near a Bluetooth adapter or proxy.",
+      "no_devices_found": "No panel found. Disconnect it in the phone app and keep it near a Bluetooth adapter or proxy.",
       "unknown_size": "This panel has a type that is not known yet."
     }
   },
@@ -30,7 +30,7 @@
               "idle": "When there is nothing to show"
             },
             "data_description": {
-              "follow": "Image entities, such as the current album cover, or media players. The first one that has a picture is shown."
+              "follow": "Image entities or media players. The first with a picture is shown."
             }
           },
           "art": {
@@ -44,7 +44,7 @@
             "data_description": {
               "art": "Pictures and GIFs to show when there is nothing to follow. Choose or upload one or more.",
               "art_when": "Optional, such as a schedule. The mode Art ignores it.",
-              "art_brightness": "Optional. Leave empty to use the panel's own brightness. With a light sensor, this is a share of the automatic brightness."
+              "art_brightness": "Optional. Empty: the panel's own brightness."
             }
           },
           "brightness": {
@@ -56,7 +56,7 @@
               "bright_lux": "A bright room has"
             },
             "data_description": {
-              "light_sensor": "Optional. The brightness then follows the room. Moving the panel's brightness slider, or its Brightness adjustment, makes it lighter or darker from there on, and it keeps following."
+              "light_sensor": "Optional. Brightness follows the room; the slider still nudges it."
             }
           },
           "look": {
@@ -73,8 +73,8 @@
             "data_description": {
               "scaling": "How a big picture is made as small as the panel. Small pixel art always keeps its hard edges.",
               "auto_contrast": "Makes dull or faded pictures use the panel's whole range, so they do not look muddy when it is dim.",
-              "transition": "The panel shows about eight pictures a second, so a change has visible steps. An uploaded animation ends without one.",
-              "animation": "Uploading is smooth, but replaces the picture stored on the panel. Live leaves the stored picture alone and plays fewer frames."
+              "transition": "The panel shows about 8 pictures a second, so changes are stepped.",
+              "animation": "Upload: smooth, but replaces the stored picture. Live: keeps it, fewer frames."
             }
           }
         }
