@@ -30,8 +30,14 @@ async def test_add_a_panel_that_is_nearby(hass, device):  # noqa: F811
     assert list(result["data_schema"].schema["address"].container) == [ADDRESS], "only panels are offered"
 
     with patch("custom_components.led_pixel_panel.async_setup_entry", return_value=True):
+        hass.states.async_set("media_player.kitchen", "playing", {"entity_picture": "/cover.jpg"})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": ADDRESS})
+        assert result["step_id"] == "show"
+        [follow] = [key for key in result["data_schema"].schema if key == "follow"]
+        assert follow.description == {"suggested_value": ["media_player.kitchen"]}, "something that is playing is suggested"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"follow": ["media_player.kitchen"]})
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"]["follow"] == ["media_player.kitchen"] and result["options"]["art"] == [], "the rest starts at its default"
     assert result["title"] == "LED panel 32x32", "its size comes from the panel itself"
     assert result["data"] == {"address": ADDRESS, "width": 32, "height": 32}
     assert device.links == 1 and device.lost is None, "and the connection is let go"

@@ -7,6 +7,18 @@
         "data": {
           "address": "Panel"
         }
+      },
+      "show": {
+        "title": "What should it show?",
+        "description": "You can change this later under Configure.",
+        "data": {
+          "follow": "Pictures to follow",
+          "art": "Art"
+        },
+        "data_description": {
+          "follow": "Music players show their album cover. The first with a picture is shown.",
+          "art": "Your own pictures and GIFs, for when there is nothing to follow."
+        }
       }
     },
     "error": {
@@ -16,7 +28,7 @@
       "already_configured": "This panel is already set up.",
       "already_in_progress": "This panel is already being set up.",
       "no_devices_found": "No panel found. Disconnect it in the phone app and keep it near a Bluetooth adapter or proxy.",
-      "unknown_size": "This panel has a type that is not known yet."
+      "unknown_size": "This type of panel isn't supported yet."
     }
   },
   "options": {
@@ -30,7 +42,7 @@
               "idle": "When there is nothing to show"
             },
             "data_description": {
-              "follow": "Image entities or media players. The first with a picture is shown."
+              "follow": "Music players or image entities. The first with a picture is shown."
             }
           },
           "art": {
@@ -42,9 +54,9 @@
               "art_brightness": "Brightness for art"
             },
             "data_description": {
-              "art": "Pictures and GIFs to show when there is nothing to follow. Choose or upload one or more.",
-              "art_when": "Optional, such as a schedule. The mode Art ignores it.",
-              "art_brightness": "Optional. Empty: the panel's own brightness."
+              "art": "Shown when there is nothing to follow.",
+              "art_when": "Optional, such as a schedule.",
+              "art_brightness": "Empty: the panel's own brightness."
             }
           },
           "brightness": {
@@ -56,7 +68,7 @@
               "bright_lux": "A bright room has"
             },
             "data_description": {
-              "light_sensor": "Optional. Brightness follows the room; the slider still nudges it."
+              "light_sensor": "Optional. The slider still nudges it."
             }
           },
           "look": {
@@ -71,10 +83,9 @@
               "animation": "Animated pictures"
             },
             "data_description": {
-              "scaling": "How a big picture is made as small as the panel. Small pixel art always keeps its hard edges.",
-              "auto_contrast": "Makes dull or faded pictures use the panel's whole range, so they do not look muddy when it is dim.",
-              "transition": "The panel shows about 8 pictures a second, so changes are stepped.",
-              "animation": "Upload: smooth, but replaces the stored picture. Live: keeps it, fewer frames."
+              "scaling": "Small pixel art always keeps its hard edges.",
+              "auto_contrast": "Makes dull pictures stand out.",
+              "animation": "Upload is smooth. Live saves the panel's storage but shows fewer frames."
             }
           }
         }
@@ -103,7 +114,7 @@
         "0": "None",
         "90": "90° clockwise",
         "180": "Upside down",
-        "270": "90° anticlockwise"
+        "270": "90° counterclockwise"
       }
     },
     "animation": {

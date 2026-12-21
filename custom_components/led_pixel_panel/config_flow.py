@@ -68,6 +68,7 @@ class PanelFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._found: dict[str, str] = {}
+        self._panel: dict[str, Any] = {}
 
     @staticmethod
     @callback
@@ -98,9 +99,8 @@ class PanelFlow(ConfigFlow, domain=DOMAIN):
             else:
                 if size is None:
                     return self.async_abort(reason="unknown_size")
-                return self.async_create_entry(
-                    title=f"LED panel {size[0]}x{size[1]}", data={CONF_ADDRESS: address, CONF_WIDTH: size[0], CONF_HEIGHT: size[1]}, options=dict(DEFAULTS),
-                )
+                self._panel = {CONF_ADDRESS: address, CONF_WIDTH: size[0], CONF_HEIGHT: size[1]}
+                return await self.async_step_show()
         known = self._async_current_ids(include_ignore=False)
         if self.source != "bluetooth":
             self._found |= {
@@ -113,6 +113,16 @@ class PanelFlow(ConfigFlow, domain=DOMAIN):
             step_id="user", errors=errors,
             data_schema=vol.Schema({vol.Required(CONF_ADDRESS, default=next(iter(self._found))): vol.In(self._found)}),
         )
+
+    async def async_step_show(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """What to show, so a new panel does something right away. Both can stay empty."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title=f"LED panel {self._panel[CONF_WIDTH]}x{self._panel[CONF_HEIGHT]}", data=self._panel, options=DEFAULTS | user_input,
+            )
+        players = [s.entity_id for s in self.hass.states.async_all("media_player") if "entity_picture" in s.attributes]
+        schema = vol.Schema({vol.Optional(CONF_FOLLOW): GROUPS["sources"][CONF_FOLLOW], vol.Optional(CONF_ART): GROUPS["art"][CONF_ART]})
+        return self.async_show_form(step_id="show", data_schema=self.add_suggested_values_to_schema(schema, {CONF_FOLLOW: players[:1]}))
 
 
 class PanelOptions(OptionsFlowWithReload):

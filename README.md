@@ -1,43 +1,35 @@
+<img src="custom_components/led_pixel_panel/brand/icon.png" alt="" width="64" height="64" align="right">
+
 # LED Pixel Panel
 
-Home Assistant integration for Bluetooth LED panels that normally use the iPixel Color app, such as the Action LED pixel board (ACT1026, 32x32).
+Album covers and pixel art on a Bluetooth LED panel, from Home Assistant. For panels that use the iPixel Color app, such as the Action LED pixel board.
 
-> **Status: early.** Works on a real ACT1026 through Home Assistant. Other sizes should work, but have not been tried.
+![An album cover, and how the panel shows it](docs/panel.jpg)
 
-## What it does
+- Shows the cover of what's playing, and your own pictures and GIFs when nothing is
+- Goes dark when there is nothing to show, also after a power cut
+- Follows a light sensor, so it's never too bright at night
+- Fades, slides or dissolves between pictures
 
-- **Follows pictures:** any media player or `image` entity, so album covers appear by themselves. Choose several, and the first that has a picture is shown.
-- **Shows art:** pictures and GIFs that you choose or upload, one after the other. All day, or only while a schedule is on, and at its own brightness if you like.
-- **Shows one picture** on request, for a while or until the next cover.
-- **Comfortable brightness:** follows a light sensor if you choose one. The slider and **Brightness adjustment** make it lighter or darker than that, in percent, so +50% is half again as bright by day and by night.
-- **Dark means dark:** when nothing is shown, the panel turns off. After 5 minutes dark it also keeps a black picture in its storage, so it starts dark after a power cut instead of showing its own screen. It writes that black picture only when something else was stored, so pauses and gaps between songs cost nothing.
-- **Knows when the music stopped:** a followed image entity that keeps its last picture but reports `is_active: false` counts as having nothing to show.
-- **Sharp on 32x32:** choose how pictures are scaled (Sharp, Smooth or Pixel), and turn on **Auto contrast** for dull covers.
-- Fades, slides or dissolves from one picture to the next.
-- When there is nothing to show, the LEDs turn off. Or it keeps the last picture, or goes back to what is stored on the panel.
+Tested on a 32x32 panel (ACT1026). Other sizes should work, but haven't been tried.
 
-Every panel is a device of its own with its own pictures, art and settings. It needs no other integration.
+## Setup
 
-| Mode | Shows |
-| --- | --- |
-| Auto | Followed pictures, otherwise art |
-| Music and followed pictures only | No art |
-| Art only | Art, also outside its schedule |
+[![Add to Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=vibribbonee&repository=ha-led-pixel-panel&category=integration)
 
-Use the panel's light to turn it off or change the brightness.
-
-## Set up
-
-1. In the Marketplace (HACS before Home Assistant 2026.11), open the menu, choose **Custom repositories**, and add `https://github.com/vibribbonee/ha-led-pixel-panel` as an **Integration**. Download **LED Pixel Panel** and restart Home Assistant. Without it, copy `custom_components/led_pixel_panel` to the `custom_components` folder instead.
+1. Install it with the button above and restart Home Assistant.
 2. Disconnect the panel in the iPixel Color app. Only one thing can be connected to it.
-3. The panel is found by itself under **Settings > Devices & services**. It must be near a Bluetooth adapter or a proxy that allows connections.
-4. Choose **Configure**, and pick what to follow and which art to show. For set times, first make a schedule under **Settings > Devices & services > Helpers**.
+3. The panel shows up under **Settings → Devices & services**. Add it, and choose what it should show.
 
-To use the phone app again, turn off the panel's **Bluetooth** switch.
+It has to be near a Bluetooth adapter or proxy. To use the phone app again, turn off the panel's **Bluetooth** switch.
 
-## Show a picture
+## Everyday use
 
-Use the action **Show a picture** (`led_pixel_panel.show_image`) and choose or upload one, or in an automation:
+- **On, off and brightness:** the panel's light.
+- **Mode:** Auto shows covers, then art. Or choose only covers, or only art.
+- **Everything else** is under **Configure**: when to show art, the light sensor, scaling, transitions.
+
+## In automations
 
 ```yaml
 action: led_pixel_panel.show_image
