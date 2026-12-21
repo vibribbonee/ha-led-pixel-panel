@@ -8,3 +8,5 @@ bluetooth-auto-recovery
 bluetooth-data-tools
 habluetooth
 serialx
+# The test kit does not work with 10 yet.
+habluetooth<10
