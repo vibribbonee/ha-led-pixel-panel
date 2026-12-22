@@ -3,7 +3,7 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "description": "Disconnect the panel in the iPixel Color app first. Only one thing can be connected to it.",
+        "description": "First disconnect it in the iPixel Color app.",
         "data": {
           "address": "Panel"
         }
@@ -16,18 +16,18 @@
           "art": "Art"
         },
         "data_description": {
-          "follow": "Music players show their album cover. The first with a picture is shown.",
-          "art": "Your own pictures and GIFs, for when there is nothing to follow."
+          "follow": "Music players show their cover. The first with a picture wins.",
+          "art": "Your own pictures, for when nothing plays."
         }
       }
     },
     "error": {
-      "cannot_connect": "The panel didn't answer. Disconnect it in the phone app and keep it near a Bluetooth adapter or proxy."
+      "cannot_connect": "No answer. Disconnect it in the phone app and bring it near Bluetooth."
     },
     "abort": {
       "already_configured": "This panel is already set up.",
       "already_in_progress": "This panel is already being set up.",
-      "no_devices_found": "No panel found. Disconnect it in the phone app and keep it near a Bluetooth adapter or proxy.",
+      "no_devices_found": "No panel found. Disconnect it in the phone app and bring it near Bluetooth.",
       "unknown_size": "This type of panel isn't supported yet."
     }
   },
@@ -42,7 +42,7 @@
               "idle": "When there is nothing to show"
             },
             "data_description": {
-              "follow": "Music players or image entities. The first with a picture is shown."
+              "follow": "Players or image entities. The first with a picture wins."
             }
           },
           "art": {
@@ -85,7 +85,7 @@
             "data_description": {
               "scaling": "Small pixel art always keeps its hard edges.",
               "auto_contrast": "Makes dull pictures stand out.",
-              "animation": "Upload is smooth. Live saves the panel's storage but shows fewer frames."
+              "animation": "Upload is smooth. Live spares the panel's storage, with fewer frames."
             }
           }
         }
@@ -176,7 +176,7 @@
   "services": {
     "show_image": {
       "name": "Show a picture",
-      "description": "Shows a picture or GIF until the followed picture changes, or for a while.",
+      "description": "Shows a picture or GIF for a while, or until the followed picture changes.",
       "fields": {
         "media": {
           "name": "Picture",
