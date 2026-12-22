@@ -10,3 +10,5 @@ habluetooth
 serialx
 # The test kit does not work with 10 yet.
 habluetooth<10
+# habluetooth 10 dropped what pytest-homeassistant-custom-component patches
+habluetooth==7.2.0
