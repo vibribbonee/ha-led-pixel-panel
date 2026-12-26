@@ -44,7 +44,7 @@ class PanelLight(PanelEntity, LightEntity, RestoreEntity):
             return
         # Only remembered here: the panel is left alone until there is something to show.
         self.panel.on = last.state != "off"
-        if (level := last.attributes.get(ATTR_BRIGHTNESS)) is not None:
+        if level := last.attributes.get(ATTR_BRIGHTNESS):  # 0 was for a dark room, which it may not be now
             self.panel.brightness = _percent(level)
 
     @property
@@ -61,7 +61,7 @@ class PanelLight(PanelEntity, LightEntity, RestoreEntity):
 
     async def async_turn_on(self, **kwargs) -> None:
         level = kwargs.get(ATTR_BRIGHTNESS)
-        self.panel.set(on=True)
+        self.panel.turn_on()
         if level is not None:
             self.auto.choose(_percent(level))
 

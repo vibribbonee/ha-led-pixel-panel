@@ -185,7 +185,9 @@ class Panel:
         self._animation, self._idle = animation, idle
         self._change, self._change_seconds = change, change_seconds
         self.on = True
-        self.brightness: int | None = None  # percent, None until someone chooses one
+        self._in_hours = True
+        self._anyway = False  # turned on by hand outside its hours, which lasts until they change
+        self.brightness: int | None = None  # percent, 0 in a dark room, None until someone chooses one
         self.dimmed: int | None = None  # percent, for pictures that have their own brightness
         self.automatic = False  # then dimmed is a share of the brightness
         self.picture: Picture | None = None
@@ -215,12 +217,30 @@ class Panel:
     def set(self, *, on: bool | None = None, brightness: int | None = None, allowed: bool | None = None) -> None:
         if on is not None:
             self.on = on
+            self._anyway = False
             self._was_used = True
         if brightness is not None:
             self.brightness = brightness
         if allowed is not None:
             self.allowed = allowed
         self._changed()
+
+    @callback
+    def turn_on(self) -> None:
+        """By hand, so also outside its hours."""
+        self.set(on=True)
+        self._anyway = not self._in_hours
+
+    @callback
+    def set_hours(self, now: bool) -> None:
+        if now != self._in_hours:
+            self._in_hours, self._anyway = now, False
+            self._changed()
+
+    @property
+    def _off(self) -> bool:
+        """Dark, whatever there is to show."""
+        return not self.on or not (self._in_hours or self._anyway) or self.brightness == 0
 
     @callback
     def show(self, picture: Picture | None, brightness: int | None = None) -> None:
@@ -247,7 +267,7 @@ class Panel:
         wanted: dict[str, object] = {}
         if not self._was_used:
             return wanted  # leave the panel alone until there is a reason not to
-        dark = not self.on or (self.picture is None and self._idle == IDLE_DARK)
+        dark = self._off or (self.picture is None and self._idle == IDLE_DARK)
         if dark:
             if self._idle == IDLE_DARK and self.stored != BLANK and self._dark_for() >= BLANK_AFTER:
                 # Stored black, so that the panel also starts dark when it gets power again.
@@ -320,7 +340,7 @@ class Panel:
         picture = self._applied.get("content")
         if self._link is None:
             await self._wake.wait()
-        elif self.picture is None or not self.on:
+        elif self.picture is None or self._off:
             if not await self._wait(LINGER):
                 await self._close()
         elif self._animation == ANIMATION_LIVE and isinstance(picture, Picture) and picture.animated:

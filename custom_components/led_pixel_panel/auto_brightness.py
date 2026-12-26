@@ -77,7 +77,8 @@ class AutoBrightness:
     @callback
     def choose(self, percent: int) -> None:
         """Someone moved the brightness slider."""
-        if self._measured is None:
+        if self._measured is None or (self._darkest == 0 and self._measured < 1):
+            # No adjustment lifts nothing. In a dark room this lasts until the light changes.
             self._panel.set(brightness=percent)
         else:
             self.set_offset((percent / self._measured - 1) * 100)
@@ -85,7 +86,11 @@ class AutoBrightness:
     @callback
     def _apply(self) -> None:
         if self._measured is not None:
-            level = max(1, min(100, round(self._measured * (1 + self.offset / 100))))
+            exact = self._measured * (1 + self.offset / 100)
+            level = max(1, min(100, round(exact)))
+            # Lights up again a little later than it goes dark, so that it does not go back and forth.
+            if self._darkest == 0 and exact < (1 if self._panel.brightness == 0 else 0.5):
+                level = 0
             if level != self._panel.brightness:
                 self._panel.set(brightness=level)
             else:

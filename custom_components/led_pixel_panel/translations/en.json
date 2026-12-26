@@ -59,6 +59,15 @@
               "art_brightness": "Empty: the panel's own brightness."
             }
           },
+          "hours": {
+            "name": "On and off hours",
+            "data": {
+              "on_when": "Panel on only while this is on"
+            },
+            "data_description": {
+              "on_when": "Optional, such as a schedule."
+            }
+          },
           "brightness": {
             "name": "Automatic brightness",
             "data": {
@@ -68,7 +77,8 @@
               "bright_lux": "A bright room has"
             },
             "data_description": {
-              "light_sensor": "Optional. The slider still nudges it."
+              "light_sensor": "Optional. The slider still nudges it.",
+              "darkest": "0 turns the LEDs off in a dark room."
             }
           },
           "look": {

@@ -16,7 +16,7 @@ import voluptuous as vol
 from .const import (
     ANIMATION_LIVE, ANIMATION_STILL, ANIMATION_UPLOAD, CONF_ANIMATION, CONF_AUTO_CONTRAST, CONF_FIT, CONF_SCALING, CONF_FOLLOW, CONF_HEIGHT, CONF_IDLE,
     CONF_ART, CONF_ART_BRIGHTNESS, CONF_ART_MINUTES, CONF_ART_WHEN, CONF_BRIGHT_LUX, CONF_BRIGHTEST, CONF_DARKEST, CONF_LIGHT_SENSOR,
-    CONF_ROTATION, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
+    CONF_ON_WHEN, CONF_ROTATION, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS, DOMAIN, IDLE_DARK, IDLE_KEEP, IDLE_PROGRAM,
 )
 from .panel import Link, PanelError
 from .picture import SCALINGS
@@ -31,6 +31,9 @@ def _number(low: float, high: float, unit: str, step: float = 1, mode: str = "sl
     return NumberSelector({"min": low, "max": high, "step": step, "unit_of_measurement": unit, "mode": mode})
 
 
+# What can say when: anything that is on or off.
+WHEN = EntitySelector({"domain": ["schedule", "binary_sensor", "input_boolean"]})
+
 GROUPS = {
     "sources": {
         CONF_FOLLOW: EntitySelector({"domain": ["image", "media_player"], "multiple": True, "reorder": True}),
@@ -39,12 +42,15 @@ GROUPS = {
     "art": {
         CONF_ART: MediaSelector({"accept": ["image/*"], "multiple": True, "image_upload": True}),
         CONF_ART_MINUTES: _number(1, 1440, "min", mode="box"),
-        CONF_ART_WHEN: EntitySelector({"domain": ["schedule", "binary_sensor", "input_boolean"]}),
+        CONF_ART_WHEN: WHEN,
         CONF_ART_BRIGHTNESS: _number(1, 100, "%"),
+    },
+    "hours": {
+        CONF_ON_WHEN: WHEN,
     },
     "brightness": {
         CONF_LIGHT_SENSOR: EntitySelector({"domain": "sensor", "device_class": "illuminance"}),
-        CONF_DARKEST: _number(1, 100, "%"),
+        CONF_DARKEST: _number(0, 100, "%"),
         CONF_BRIGHTEST: _number(1, 100, "%"),
         CONF_BRIGHT_LUX: _number(1, 10000, "lx", mode="box"),
     },
@@ -60,7 +66,7 @@ GROUPS = {
 }
 OPEN = ("sources", "art")
 LISTS = (CONF_FOLLOW, CONF_ART)
-OPTIONAL = (*LISTS, CONF_ART_WHEN, CONF_ART_BRIGHTNESS, CONF_LIGHT_SENSOR)
+OPTIONAL = (*LISTS, CONF_ART_WHEN, CONF_ART_BRIGHTNESS, CONF_ON_WHEN, CONF_LIGHT_SENSOR)
 
 
 class PanelFlow(ConfigFlow, domain=DOMAIN):

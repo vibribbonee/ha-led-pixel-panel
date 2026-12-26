@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_ADDRESS, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.const import CONF_ADDRESS, STATE_OFF, Platform
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 
 from .const import (
-    CONF_ANIMATION, CONF_HEIGHT, CONF_IDLE, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS,
+    CONF_ANIMATION, CONF_HEIGHT, CONF_IDLE, CONF_ON_WHEN, CONF_TRANSITION, CONF_TRANSITION_SECONDS, CONF_WIDTH, DEFAULTS,
 )
 from .auto_brightness import AutoBrightness
 from .panel import Panel
@@ -40,11 +41,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
     panel.on_stored = lambda value: store.async_delay_save(lambda: {"stored": value}, 1)
     pictures = Pictures(hass, panel, o)
     entry.runtime_data = Data(panel, pictures, AutoBrightness(hass, panel, o))
+    if when := o.get(CONF_ON_WHEN):
+        _keep_hours(hass, entry, panel, when)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_create_background_task(hass, panel.run(), f"led_pixel_panel {entry.title}")
     entry.async_on_unload(entry.runtime_data.auto.start())
     entry.async_on_unload(pictures.start())
     return True
+
+
+@callback
+def _keep_hours(hass: HomeAssistant, entry: PanelEntry, panel: Panel, when: str) -> None:
+    """Only a clear "off" makes it dark, so a schedule that is missing does not."""
+
+    @callback
+    def look(_event=None) -> None:
+        panel.set_hours(not hass.states.is_state(when, STATE_OFF))
+
+    entry.async_on_unload(async_track_state_change_event(hass, [when], look))
+    look()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
